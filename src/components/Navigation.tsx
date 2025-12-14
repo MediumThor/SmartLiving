@@ -89,7 +89,12 @@ const Navigation = () => {
             >
               <span 
                 className={`nav-dropdown-toggle ${['/sailing', '/charters', '/lessons', '/deliveries'].includes(location.pathname) ? 'active' : ''}`}
-                onClick={() => window.matchMedia('(max-width: 968px)').matches && setSailingDropdownOpen(!sailingDropdownOpen)}
+                onClick={(e) => {
+                  if (window.matchMedia('(max-width: 968px)').matches) {
+                    e.preventDefault();
+                    setSailingDropdownOpen(!sailingDropdownOpen);
+                  }
+                }}
               >
                 Sailing
               </span>
@@ -99,7 +104,10 @@ const Navigation = () => {
                     <Link
                       to={item.path}
                       className={location.pathname === item.path ? 'active' : ''}
-                      onClick={closeMenu}
+                      onClick={() => {
+                        setSailingDropdownOpen(false);
+                        closeMenu();
+                      }}
                     >
                       {item.label}
                     </Link>
