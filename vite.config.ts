@@ -8,15 +8,23 @@ export default defineConfig({
     chunkSizeWarningLimit: 1000,
     rollupOptions: {
       output: {
-        manualChunks: {
+        manualChunks(id) {
           // React core libraries
-          'react-vendor': ['react', 'react-dom', 'react-router-dom'],
+          if (id.includes('node_modules/react') || id.includes('node_modules/react-dom') || id.includes('node_modules/react-router')) {
+            return 'react-vendor';
+          }
           // Firebase (large library)
-          'firebase-vendor': ['firebase'],
+          if (id.includes('node_modules/firebase')) {
+            return 'firebase-vendor';
+          }
           // React Icons (can be large)
-          'icons-vendor': ['react-icons/fa', 'react-icons/lu'],
+          if (id.includes('node_modules/react-icons')) {
+            return 'icons-vendor';
+          }
           // Email and communication services
-          'email-vendor': ['@emailjs/browser'],
+          if (id.includes('node_modules/@emailjs')) {
+            return 'email-vendor';
+          }
         },
       },
     },
