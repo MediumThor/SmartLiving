@@ -104,7 +104,7 @@ const Wellness = () => {
             <div className="column-card">
               <div className="column-image">
                 <img 
-                  src="https://images.unsplash.com/photo-1506126613408-eca07ce68773?ixlib=rb-4.0.3&auto=format&fit=crop&w=800&q=80" 
+                  src="https://i.imgur.com/q2DjIB2.jpeg" 
                   alt="Safer Households" 
                 />
               </div>

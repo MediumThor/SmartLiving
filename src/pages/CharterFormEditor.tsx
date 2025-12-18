@@ -30,7 +30,6 @@ interface CharterFormData {
   allergies: string;
   medical: string;
   experience: string;
-  lifejackets: string;
   nonSlip: boolean;
 
   // Emergency Contact
@@ -58,6 +57,7 @@ interface CharterFormData {
   visarDonation: number;
   hotel: number;
   instructorFee: number;
+  otherAdditions: number;
   depositDue: number;
   totalAmount: number;
   balanceDue: number;
@@ -116,6 +116,7 @@ const CAPTAIN_LOCKED_FIELDS = [
   'visarDonation',
   'hotel',
   'instructorFee',
+  'otherAdditions',
   'depositDue',
   'totalAmount',
   'balanceDue',
@@ -148,7 +149,6 @@ const CharterFormEditor = () => {
     allergies: '',
     medical: '',
     experience: '',
-    lifejackets: '',
     nonSlip: false,
     emgName: '',
     emgPhone: '',
@@ -172,6 +172,7 @@ const CharterFormEditor = () => {
     visarDonation: 0,
     hotel: 0,
     instructorFee: 0,
+    otherAdditions: 0,
     depositDue: 0,
     totalAmount: 0,
     balanceDue: 0,
@@ -188,6 +189,7 @@ const CharterFormEditor = () => {
   const [loading, setLoading] = useState(true);
   const [formStatus, setFormStatus] = useState<'draft' | 'sent' | 'completed'>('draft');
   const [guestData, setGuestData] = useState<any>({});
+  const [showConfirmDialog, setShowConfirmDialog] = useState(false);
 
   useEffect(() => {
     if (isEditing && id) {
@@ -199,49 +201,13 @@ const CharterFormEditor = () => {
     }
   }, [id, inquiryId, isEditing]);
 
-  // Initialize Google Places Autocomplete for address and location fields
-  useEffect(() => {
-    if (typeof window !== 'undefined' && (window as any).google) {
-      // Initialize address autocomplete
-      const addressInput = document.getElementById('address-input') as HTMLInputElement;
-      if (addressInput) {
-        const addressAutocomplete = new (window as any).google.maps.places.Autocomplete(addressInput, {
-          types: ['address'],
-          componentRestrictions: { country: ['us', 'vg', 'vi'] } // US, British Virgin Islands, US Virgin Islands
-        });
-        addressAutocomplete.addListener('place_changed', () => {
-          const place = addressAutocomplete.getPlace();
-          if (place.formatted_address) {
-            handleChange('address', place.formatted_address);
-          }
-        });
-      }
-
-      // Initialize location autocomplete
-      const locationInput = document.getElementById('location-input') as HTMLInputElement;
-      if (locationInput) {
-        const locationAutocomplete = new (window as any).google.maps.places.Autocomplete(locationInput, {
-          types: ['establishment', 'geocode'],
-          componentRestrictions: { country: ['us', 'vg', 'vi'] }
-        });
-        locationAutocomplete.addListener('place_changed', () => {
-          const place = locationAutocomplete.getPlace();
-          if (place.formatted_address) {
-            handleChange('location', place.formatted_address);
-          } else if (place.name) {
-            handleChange('location', place.name);
-          }
-        });
-      }
-    }
-  }, [loading]);
 
   useEffect(() => {
     calculateTotals();
     calculateDuration();
   }, [formData.charterFee, formData.provisioning, formData.nationalParksFee, 
       formData.cruisingPermit, formData.fuelSurcharge, formData.visarDonation,
-      formData.hotel, formData.instructorFee, formData.depositDue,
+      formData.hotel, formData.instructorFee, formData.otherAdditions, formData.depositDue,
       formData.charterStartDate, formData.charterStartTime,
       formData.charterEndDate, formData.charterEndTime]);
 
@@ -336,7 +302,8 @@ const CharterFormEditor = () => {
       (formData.fuelSurcharge || 0) +
       (formData.visarDonation || 0) +
       (formData.hotel || 0) +
-      (formData.instructorFee || 0);
+      (formData.instructorFee || 0) +
+      (formData.otherAdditions || 0);
 
     const deposit = formData.depositDue || 0;
     const balance = Math.max(total - deposit, 0);
@@ -434,18 +401,17 @@ const CharterFormEditor = () => {
     }
   };
 
-  const handleSendToCustomer = async () => {
+  const handleSendToCustomer = () => {
     if (!formData.email || !formData.email.trim()) {
       alert('Please enter the customer email address before sending.');
       return;
     }
 
-    const confirmSend = window.confirm(
-      `Send charter registration form to ${formData.email}?\n\nThis will save the form and send an email with a link to complete it.`
-    );
+    setShowConfirmDialog(true);
+  };
 
-    if (!confirmSend) return;
-
+  const handleConfirmSend = async () => {
+    setShowConfirmDialog(false);
     setSaving(true);
     try {
       const lockedData: { [key: string]: any } = {};
@@ -506,9 +472,9 @@ const CharterFormEditor = () => {
           { merge: true }
         );
       
-        // Show customer link for manual sending
+        // Show success message
         alert(
-          `✅ Form saved successfully!\n\nCustomer Link:\n${customerLink}\n\nThis link is now logged on the registration and can be accessed later from the admin dashboard.`
+          `✅ Form saved successfully!\n\nCustomer link is available in the dashboard.`
         );
       } else {
         alert('Form saved, but could not determine form ID to generate customer link.');
@@ -527,6 +493,91 @@ const CharterFormEditor = () => {
 
   return (
     <div className="charter-form-editor">
+      {/* Confirmation Dialog */}
+      {showConfirmDialog && (
+        <div style={{
+          position: 'fixed',
+          top: 0,
+          left: 0,
+          right: 0,
+          bottom: 0,
+          backgroundColor: 'rgba(0, 0, 0, 0.5)',
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'center',
+          zIndex: 1000
+        }}>
+          <div style={{
+            backgroundColor: 'white',
+            borderRadius: '12px',
+            padding: '32px',
+            maxWidth: '500px',
+            width: '90%',
+            boxShadow: '0 4px 20px rgba(0, 0, 0, 0.15)'
+          }}>
+            <h2 style={{
+              marginTop: 0,
+              marginBottom: '16px',
+              fontSize: '24px',
+              fontWeight: '600',
+              color: '#333'
+            }}>
+              Save Form & Generate Customer Link
+            </h2>
+            <p style={{
+              marginBottom: '24px',
+              fontSize: '16px',
+              color: '#666',
+              lineHeight: '1.5'
+            }}>
+              This will save the form. Customer link is in dashboard.
+            </p>
+            <div style={{
+              display: 'flex',
+              gap: '12px',
+              justifyContent: 'flex-end'
+            }}>
+              <button
+                onClick={() => setShowConfirmDialog(false)}
+                style={{
+                  padding: '10px 24px',
+                  fontSize: '16px',
+                  fontWeight: '500',
+                  color: '#666',
+                  backgroundColor: '#f5f5f5',
+                  border: 'none',
+                  borderRadius: '8px',
+                  cursor: 'pointer',
+                  transition: 'background-color 0.2s'
+                }}
+                onMouseOver={(e) => e.currentTarget.style.backgroundColor = '#e0e0e0'}
+                onMouseOut={(e) => e.currentTarget.style.backgroundColor = '#f5f5f5'}
+              >
+                Cancel
+              </button>
+              <button
+                onClick={handleConfirmSend}
+                style={{
+                  padding: '10px 24px',
+                  fontSize: '16px',
+                  fontWeight: '600',
+                  color: 'white',
+                  backgroundColor: '#1a73e8',
+                  border: 'none',
+                  borderRadius: '8px',
+                  cursor: 'pointer',
+                  transition: 'background-color 0.2s'
+                }}
+                onMouseOver={(e) => e.currentTarget.style.backgroundColor = '#1557b0'}
+                onMouseOut={(e) => e.currentTarget.style.backgroundColor = '#1a73e8'}
+              >
+                Save & Generate Link
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
       <div className="editor-header">
         <h1>{isEditing ? 'Edit Charter Registration Form' : 'Create Charter Registration Form'}</h1>
         {formStatus === 'completed' && (
@@ -568,7 +619,6 @@ const CharterFormEditor = () => {
               {guestData.address && <p><strong>Address:</strong> {guestData.address}</p>}
               {guestData.charterType && <p><strong>Charter Type:</strong> {guestData.charterType}</p>}
               {guestData.experience && <p><strong>Sailing Experience:</strong> {guestData.experience}</p>}
-              {guestData.lifejackets && <p><strong>Life Jacket Sizes:</strong> {guestData.lifejackets}</p>}
               {guestData.nonSlip !== undefined && <p><strong>Non-slip Shoes:</strong> {guestData.nonSlip ? 'Yes' : 'No'}</p>}
               {guestData.allergies && <p><strong>Allergies:</strong> {guestData.allergies}</p>}
               {guestData.medical && <p><strong>Medical Notes:</strong> {guestData.medical}</p>}
@@ -729,10 +779,9 @@ const CharterFormEditor = () => {
               <label>Mailing Address</label>
               <input
                 type="text"
-                id="address-input"
                 value={formData.address}
                 onChange={(e) => handleChange('address', e.target.value)}
-                placeholder="Start typing your address..."
+                placeholder="Enter your mailing address"
               />
             </div>
           </div>
@@ -745,10 +794,9 @@ const CharterFormEditor = () => {
             <div className="form-group">
               <label>Agreement Date *</label>
               <input
-                type="text"
+                type="date"
                 value={formData.agreementDateText}
                 onChange={(e) => handleChange('agreementDateText', e.target.value)}
-                placeholder="e.g., 1st May 2025"
                 required
               />
             </div>
@@ -806,6 +854,16 @@ const CharterFormEditor = () => {
                 step="0.01"
                 value={formData.depositDue || ''}
                 onChange={(e) => handleNumberChange('depositDue', e.target.value)}
+              />
+            </div>
+            <div className="form-group">
+              <label>Other Additions</label>
+              <input
+                type="number"
+                step="0.01"
+                value={formData.otherAdditions || ''}
+                onChange={(e) => handleNumberChange('otherAdditions', e.target.value)}
+                placeholder="e.g., 100"
               />
             </div>
             <div className="form-group">

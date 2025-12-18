@@ -17,29 +17,13 @@ const CharterGuestForm = () => {
   const [submitting, setSubmitting] = useState(false);
   const [submitted, setSubmitted] = useState(false);
   const [hasPrinted, setHasPrinted] = useState(false);
+  const [termsOpen, setTermsOpen] = useState(false);
+  const [waiverOpen, setWaiverOpen] = useState(false);
 
   useEffect(() => {
     loadForm();
   }, [id]);
 
-  // Initialize Google Places Autocomplete for address field
-  useEffect(() => {
-    if (!loading && typeof window !== 'undefined' && (window as any).google) {
-      const addressInput = document.getElementById('guest-address-input') as HTMLInputElement;
-      if (addressInput) {
-        const addressAutocomplete = new (window as any).google.maps.places.Autocomplete(addressInput, {
-          types: ['address'],
-          componentRestrictions: { country: ['us', 'vg', 'vi'] }
-        });
-        addressAutocomplete.addListener('place_changed', () => {
-          const place = addressAutocomplete.getPlace();
-          if (place.formatted_address) {
-            handleChange('address', place.formatted_address);
-          }
-        });
-      }
-    }
-  }, [loading]);
 
   // If opened with ?print=1, auto-trigger browser print once the form is loaded
   useEffect(() => {
@@ -57,22 +41,25 @@ const CharterGuestForm = () => {
       const formDoc = await getDoc(doc(db, 'charterRegistrations', id));
       if (formDoc.exists()) {
         const data = formDoc.data();
-        setLockedFields(data.lockedFields || {});
+        const lockedFieldsData = data.lockedFields || {};
+        setLockedFields(lockedFieldsData);
         const guestData = data.guestData || {};
-        setLockedFields(data.lockedFields || {});
         setFormData(prev => ({
           ...prev,
           ...guestData,
+          // Pre-fill time fields from lockedFields if not already in guestData
+          charterStartTime: guestData.charterStartTime || lockedFieldsData.charterStartTime || prev.charterStartTime || '',
+          charterEndTime: guestData.charterEndTime || lockedFieldsData.charterEndTime || prev.charterEndTime || '',
           guests: Array.isArray(guestData.guests)
             ? [...guestData.guests, '', '', '', ''].slice(0, 4)
             : ['', '', '', ''],
         }));
 
         // Pre-fill customer name from locked fields if available
-        if (data.lockedFields?.chartererName && !guestData.fullName) {
+        if (lockedFieldsData.chartererName && !guestData.fullName) {
           setFormData(prev => ({
             ...prev,
-            fullName: data.lockedFields.chartererName
+            fullName: lockedFieldsData.chartererName
           }));
         }
       } else {
@@ -107,7 +94,6 @@ const CharterGuestForm = () => {
           allergies: formData.allergies || '',
           medical: formData.medical || '',
           experience: formData.experience || '',
-          lifejackets: formData.lifejackets || '',
           nonSlip: formData.nonSlip || false,
           emgName: formData.emgName || '',
           emgPhone: formData.emgPhone || '',
@@ -303,10 +289,10 @@ const CharterGuestForm = () => {
               <label>Mailing Address</label>
               <input
                 type="text"
-                id="guest-address-input"
                 value={formData.address || ''}
                 onChange={(e) => handleChange('address', e.target.value)}
-                placeholder="Start typing your address..."
+                placeholder="Enter your mailing address"
+                autoComplete="off"
               />
             </div>
           </div>
@@ -323,7 +309,7 @@ const CharterGuestForm = () => {
               {lockedFields.agreementDateText && (
                 <div className="form-group">
                   <label>Agreement Date</label>
-                  <input type="text" value={lockedFields.agreementDateText} disabled />
+                  <input type="date" value={lockedFields.agreementDateText} disabled />
                 </div>
               )}
               {lockedFields.companyName && (
@@ -348,6 +334,30 @@ const CharterGuestForm = () => {
                 <div className="form-group">
                   <label>Charter Fee</label>
                   <input type="number" step="0.01" value={lockedFields.charterFee} disabled />
+                </div>
+              )}
+              {lockedFields.visarDonation !== undefined && lockedFields.visarDonation !== 0 && (
+                <div className="form-group">
+                  <label>Starlink High-Speed Internet Access</label>
+                  <input type="number" step="0.01" value={lockedFields.visarDonation} disabled />
+                </div>
+              )}
+              {lockedFields.hotel !== undefined && lockedFields.hotel !== 0 && (
+                <div className="form-group">
+                  <label>Stand Up Paddle Boards</label>
+                  <input type="number" step="0.01" value={lockedFields.hotel} disabled />
+                </div>
+              )}
+              {lockedFields.instructorFee !== undefined && lockedFields.instructorFee !== 0 && (
+                <div className="form-group">
+                  <label>ASA Certification Classes</label>
+                  <input type="number" step="0.01" value={lockedFields.instructorFee} disabled />
+                </div>
+              )}
+              {lockedFields.otherAdditions !== undefined && (
+                <div className="form-group">
+                  <label>Other Additions</label>
+                  <input type="number" step="0.01" value={lockedFields.otherAdditions} disabled />
                 </div>
               )}
               {lockedFields.totalAmount && (
@@ -461,16 +471,8 @@ const CharterGuestForm = () => {
                 <option>Experienced sailor</option>
               </select>
             </div>
-            <div className="form-group">
-              <label>Life Jacket Sizes Needed *</label>
-              <input
-                type="text"
-                value={formData.lifejackets || ''}
-                onChange={(e) => handleChange('lifejackets', e.target.value)}
-                placeholder="e.g., 2x Adult, 1x Youth"
-                required
-              />
-            </div>
+          
+         
           </div>
         </fieldset>
 
@@ -507,45 +509,129 @@ const CharterGuestForm = () => {
           </div>
         </fieldset>
 
-        {/* Policies & Waiver */}
+        {/* Terms & Conditions & Liability Waiver */}
         <fieldset className="form-section">
-          <legend>Policies & Liability Waiver</legend>
-          <div className="policies-content">
-            <p><strong>Weather:</strong> The captain may cancel or reschedule for unsafe conditions.</p>
-            <p><strong>Refund policy:</strong> Trip insurance is strongly advised. Cancellation policies apply.</p>
-            <p><strong>Liability:</strong> I understand that boating involves inherent risks and I voluntarily assume all risks.</p>
+          <legend>Terms & Conditions & Liability Waiver</legend>
+          
+          {/* Terms & Conditions Dropdown */}
+          <div className="form-group">
+            <button
+              type="button"
+              className="dropdown-button"
+              onClick={() => setTermsOpen(!termsOpen)}
+              style={{
+                width: '100%',
+                padding: '12px 16px',
+                backgroundColor: '#f8f9fa',
+                border: '1px solid #ddd',
+                borderRadius: '4px',
+                cursor: 'pointer',
+                textAlign: 'left',
+                fontSize: '1rem',
+                fontWeight: '500',
+                display: 'flex',
+                justifyContent: 'space-between',
+                alignItems: 'center',
+                color: '#000'
+              }}
+            >
+              <span>Terms & Conditions</span>
+              <span>{termsOpen ? '▲' : '▼'}</span>
+            </button>
+            {termsOpen && (
+              <div className="terms-content" style={{
+                marginTop: '12px',
+                padding: '16px',
+                backgroundColor: '#f8f9fa',
+                border: '1px solid #ddd',
+                borderRadius: '4px',
+                lineHeight: '1.6'
+              }}>
+                <p><strong>Weather:</strong> The captain may cancel or reschedule for unsafe conditions (e.g., high winds, lightning, mechanical issues). If the captain cancels, guests may reschedule or receive a full refund of any deposit.</p>
+                <p><strong>Refund policy:</strong> Trip insurance is strongly advised. If forgoing the purchase of trip insurance, no portion of the charter fee paid herein is refundable unless the Charterer provides the Company at least sixty (60) days' written notice prior to the start date of the charter of their intention to cancel. At sixty (60) days out, there will be the option of a refund of the deposit less a $500.00 cancellation fee and any credit card fees charged to the Company. Within the sixty (60) days period prior to the charter start, should the Company be able to rebook the Yacht for the same charter dates under such terms and conditions at least as favorable to the Company as those set forth herein, there will be a $500.00 cancellation fee withheld. If payments were made by PayPal, there will be a 3% credit card processing fee withheld from the decided refund.</p>
+                <p><strong>Lateness:</strong> Trips depart on time. Late arrivals may reduce time on the water. No refunds for lost time due to late arrival.</p>
+                <p><strong>Alcohol:</strong> Moderate consumption permitted at captain's discretion. Excessive intoxication as determined by the Captain is grounds for trip termination without refund.</p>
+                <p><strong>Children:</strong> Minors must be accompanied by a parent or guardian. Coast Guard–approved PFDs required for children as per local law.</p>
+              </div>
+            )}
           </div>
-          <div className="form-group checkbox-group">
-            <label>
-              <input
-                type="checkbox"
-                checked={formData.agreePolicies || false}
-                onChange={(e) => handleChange('agreePolicies', e.target.checked)}
-                required
-              />
-              I have read and agree to the charter policies. *
-            </label>
+
+          {/* Liability Waiver Dropdown */}
+          <div className="form-group">
+            <button
+              type="button"
+              className="dropdown-button"
+              onClick={() => setWaiverOpen(!waiverOpen)}
+              style={{
+                width: '100%',
+                padding: '12px 16px',
+                backgroundColor: '#f8f9fa',
+                border: '1px solid #ddd',
+                borderRadius: '4px',
+                cursor: 'pointer',
+                textAlign: 'left',
+                fontSize: '1rem',
+                fontWeight: '500',
+                display: 'flex',
+                justifyContent: 'space-between',
+                alignItems: 'center',
+                color: '#000'
+              }}
+            >
+              <span>Liability Waiver</span>
+              <span>{waiverOpen ? '▲' : '▼'}</span>
+            </button>
+            {waiverOpen && (
+              <div className="waiver-content" style={{
+                marginTop: '12px',
+                padding: '16px',
+                backgroundColor: '#f8f9fa',
+                border: '1px solid #ddd',
+                borderRadius: '4px',
+                lineHeight: '1.6'
+              }}>
+                <p>I, the undersigned, understand that boating involves inherent risks including but not limited to slips, falls, motion-related injuries, changing weather and sea conditions, and equipment malfunction. I agree to follow all safety instructions from the captain and crew. I voluntarily assume all risks and release the vessel, captain, and crew from liability for injury, loss, or damage, except in cases of gross negligence or willful misconduct. I confirm that I am physically able to participate in the activity described.</p>
+              </div>
+            )}
           </div>
-          <div className="form-group checkbox-group">
-            <label>
-              <input
-                type="checkbox"
-                checked={formData.agreeWaiver || false}
-                onChange={(e) => handleChange('agreeWaiver', e.target.checked)}
-                required
-              />
-              I have read and agree to the liability waiver. *
-            </label>
-          </div>
-          <div className="form-group checkbox-group">
-            <label>
-              <input
-                type="checkbox"
-                checked={formData.photoConsent || false}
-                onChange={(e) => handleChange('photoConsent', e.target.checked)}
-              />
-              I consent to reasonable use of photos/video from this charter for marketing and storytelling.
-            </label>
+
+          {/* Acknowledgment Statement */}
+          <div className="form-group" style={{ marginTop: '24px' }}>
+            <p style={{ marginBottom: '16px', fontWeight: '500' }}>
+              By submitting this agreement and the deposit, I acknowledge that I have read and agree to:
+            </p>
+            <div className="checkbox-group" style={{ marginBottom: '12px' }}>
+              <label>
+                <input
+                  type="checkbox"
+                  checked={formData.agreePolicies || false}
+                  onChange={(e) => handleChange('agreePolicies', e.target.checked)}
+                  required
+                />
+                The Terms & Conditions stated within *
+              </label>
+            </div>
+            <div className="checkbox-group" style={{ marginBottom: '12px' }}>
+              <label>
+                <input
+                  type="checkbox"
+                  checked={formData.agreeWaiver || false}
+                  onChange={(e) => handleChange('agreeWaiver', e.target.checked)}
+                  required
+                />
+                The Liability Waiver *
+              </label>
+            </div>
+            <div className="checkbox-group">
+              <label>
+                <input
+                  type="checkbox"
+                  checked={formData.photoConsent || false}
+                  onChange={(e) => handleChange('photoConsent', e.target.checked)}
+                />
+                And I consent to reasonable use of photos/video from this charter for marketing and storytelling.
+              </label>
+            </div>
           </div>
         </fieldset>
 

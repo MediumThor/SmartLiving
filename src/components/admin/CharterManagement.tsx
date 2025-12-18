@@ -154,6 +154,234 @@ const CharterManagement = () => {
     }
   };
 
+  const handleGenerateInvoice = (registration: CharterRegistration) => {
+    const locked = registration.lockedFields || {};
+    const guest = registration.guestData || {};
+    
+    const format = (value: any) => (value === undefined || value === null || value === '' ? 'N/A' : String(value));
+    const formatCurrency = (value: any) => {
+      if (value === undefined || value === null || value === '') return '$0.00';
+      const num = typeof value === 'number' ? value : parseFloat(value);
+      return isNaN(num) ? '$0.00' : `$${num.toFixed(2)}`;
+    };
+    
+    const invoiceDate = new Date().toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric' });
+    const charterDate = locked.charterDate || locked.charterFromDate || guest.charterDate || 'N/A';
+    const invoiceNumber = `INV-${registration.id.substring(0, 8).toUpperCase()}-${new Date().getFullYear()}`;
+    
+    const printWindow = window.open('', '_blank', 'width=900,height=1200');
+    if (!printWindow) return;
+    
+    printWindow.document.write(`
+      <!DOCTYPE html>
+      <html>
+        <head>
+          <title>Invoice - ${invoiceNumber}</title>
+          <style>
+            @media print {
+              @page {
+                margin: 0.5in;
+              }
+              body {
+                margin: 0;
+              }
+            }
+            body {
+              font-family: 'Times New Roman', serif;
+              margin: 0;
+              padding: 40px;
+              color: #000;
+              font-size: 12pt;
+              line-height: 1.4;
+            }
+            .invoice-header {
+              border-bottom: 3px solid #000;
+              padding-bottom: 20px;
+              margin-bottom: 30px;
+            }
+            .invoice-header h1 {
+              margin: 0;
+              font-size: 28pt;
+              font-weight: bold;
+              text-transform: uppercase;
+              letter-spacing: 2px;
+            }
+            .invoice-meta {
+              display: flex;
+              justify-content: space-between;
+              margin-top: 20px;
+            }
+            .invoice-meta div {
+              flex: 1;
+            }
+            .invoice-meta strong {
+              display: block;
+              margin-bottom: 5px;
+              font-size: 10pt;
+              text-transform: uppercase;
+            }
+            .invoice-body {
+              margin: 30px 0;
+            }
+            .section {
+              margin-bottom: 25px;
+            }
+            .section h2 {
+              font-size: 14pt;
+              font-weight: bold;
+              margin: 0 0 10px 0;
+              text-transform: uppercase;
+              border-bottom: 1px solid #000;
+              padding-bottom: 5px;
+            }
+            .section p {
+              margin: 5px 0;
+            }
+            .section strong {
+              font-weight: bold;
+            }
+            .invoice-table {
+              width: 100%;
+              border-collapse: collapse;
+              margin: 20px 0;
+            }
+            .invoice-table th,
+            .invoice-table td {
+              border: 1px solid #000;
+              padding: 10px;
+              text-align: left;
+            }
+            .invoice-table th {
+              background-color: #f0f0f0;
+              font-weight: bold;
+              text-transform: uppercase;
+            }
+            .invoice-table .text-right {
+              text-align: right;
+            }
+            .invoice-totals {
+              margin-top: 20px;
+              width: 100%;
+            }
+            .invoice-totals table {
+              width: 300px;
+              margin-left: auto;
+              border-collapse: collapse;
+            }
+            .invoice-totals td {
+              padding: 8px 15px;
+              border: 1px solid #000;
+            }
+            .invoice-totals td:first-child {
+              font-weight: bold;
+              background-color: #f0f0f0;
+            }
+            .invoice-totals .total-row {
+              font-weight: bold;
+              font-size: 14pt;
+              border-top: 2px solid #000;
+            }
+            .invoice-footer {
+              margin-top: 50px;
+              padding-top: 20px;
+              border-top: 1px solid #000;
+              font-size: 10pt;
+              text-align: center;
+            }
+            .invoice-footer p {
+              margin: 5px 0;
+            }
+          </style>
+        </head>
+        <body>
+          <div class="invoice-header">
+            <h1>Invoice</h1>
+            <div class="invoice-meta">
+              <div>
+                <strong>Invoice Number</strong>
+                ${invoiceNumber}
+              </div>
+              <div>
+                <strong>Date</strong>
+                ${invoiceDate}
+              </div>
+            </div>
+          </div>
+          
+          <div class="invoice-body">
+            <div class="section">
+              <h2>Bill To</h2>
+              <p><strong>${format(guest.fullName || locked.chartererName || 'Guest')}</strong></p>
+              ${guest.email || locked.email || registration.guestEmail ? `<p>${format(guest.email || locked.email || registration.guestEmail)}</p>` : ''}
+              ${guest.phone ? `<p>${format(guest.phone)}</p>` : ''}
+              ${guest.address ? `<p>${format(guest.address)}</p>` : ''}
+            </div>
+            
+            <div class="section">
+              <h2>Service Provider</h2>
+              <p><strong>${format(locked.companyName || 'Captain Brian Kendzor')}</strong></p>
+              ${locked.chartererName ? `<p>Captain: ${format(locked.chartererName)}</p>` : ''}
+            </div>
+            
+            <div class="section">
+              <h2>Charter Details</h2>
+              <p><strong>Charter Type:</strong> ${format(locked.charterType || guest.charterType)}</p>
+              <p><strong>Charter Date:</strong> ${format(charterDate)}</p>
+              <p><strong>Start Time:</strong> ${formatTime(locked.charterStartTime || locked.charterFromTime)}</p>
+              ${locked.yachtName ? `<p><strong>Vessel:</strong> ${format(locked.yachtName)} (${format(locked.yachtModel)})</p>` : ''}
+              <p><strong>Party Size:</strong> ${format(locked.partySize || guest.partySize || 1)}</p>
+            </div>
+            
+            <div class="section">
+              <h2>Invoice Items</h2>
+              <table class="invoice-table">
+                <thead>
+                  <tr>
+                    <th>Description</th>
+                    <th class="text-right">Amount</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  ${locked.charterFee ? `<tr><td>Charter Fee</td><td class="text-right">${formatCurrency(locked.charterFee)}</td></tr>` : ''}
+                  ${locked.provisioning ? `<tr><td>Provisioning</td><td class="text-right">${formatCurrency(locked.provisioning)}</td></tr>` : ''}
+                  ${locked.nationalParksFee ? `<tr><td>National Parks Fee</td><td class="text-right">${formatCurrency(locked.nationalParksFee)}</td></tr>` : ''}
+                  ${locked.cruisingPermit ? `<tr><td>Cruising Permit</td><td class="text-right">${formatCurrency(locked.cruisingPermit)}</td></tr>` : ''}
+                  ${locked.fuelSurcharge ? `<tr><td>Fuel Surcharge</td><td class="text-right">${formatCurrency(locked.fuelSurcharge)}</td></tr>` : ''}
+                  ${locked.visarDonation ? `<tr><td>Starlink High-Speed Internet Access</td><td class="text-right">${formatCurrency(locked.visarDonation)}</td></tr>` : ''}
+                  ${locked.hotel ? `<tr><td>Stand Up Paddle Boards</td><td class="text-right">${formatCurrency(locked.hotel)}</td></tr>` : ''}
+                  ${locked.instructorFee ? `<tr><td>ASA Certification Classes</td><td class="text-right">${formatCurrency(locked.instructorFee)}</td></tr>` : ''}
+                  ${locked.otherAdditions ? `<tr><td>Other Additions</td><td class="text-right">${formatCurrency(locked.otherAdditions)}</td></tr>` : ''}
+                </tbody>
+              </table>
+              
+              <div class="invoice-totals">
+                <table>
+                  ${locked.depositDue ? `<tr><td>Deposit Paid</td><td class="text-right">${formatCurrency(locked.depositDue)}</td></tr>` : ''}
+                  <tr class="total-row">
+                    <td>Total Amount</td>
+                    <td class="text-right">${formatCurrency(locked.totalAmount)}</td>
+                  </tr>
+                  ${locked.balanceDue ? `<tr><td>Balance Due</td><td class="text-right">${formatCurrency(locked.balanceDue)}</td></tr>` : ''}
+                </table>
+              </div>
+            </div>
+          </div>
+          
+          <div class="invoice-footer">
+            <p><strong>Thank you for your business!</strong></p>
+            <p>Payment Terms: ${locked.depositDue ? `Deposit of ${formatCurrency(locked.depositDue)} due upon booking. ` : ''}${locked.balanceDue ? `Balance of ${formatCurrency(locked.balanceDue)} due before charter date.` : 'Full payment due before charter date.'}</p>
+            <p>Questions? Contact ${format(locked.companyName || 'Captain Brian Kendzor')} at ${format(guest.email || locked.email || registration.guestEmail)}</p>
+          </div>
+        </body>
+      </html>
+    `);
+    
+    printWindow.document.close();
+    setTimeout(() => {
+      printWindow.print();
+    }, 250);
+  };
+
   const handlePrintSummary = () => {
     if (!selectedRegistration) return;
     const locked = selectedRegistration.lockedFields || {};
@@ -265,7 +493,6 @@ const CharterManagement = () => {
           <div class="section">
             <h2>Experience & Preferences</h2>
             <p><strong>Experience:</strong> ${format(guest.experience)}</p>
-            <p><strong>Lifejackets:</strong> ${format(guest.lifejackets)}</p>
             <p><strong>Non-slip Shoes:</strong> ${
               typeof guest.nonSlip === 'boolean' ? (guest.nonSlip ? 'Yes' : 'No') : 'N/A'
             }</p>
@@ -815,7 +1042,6 @@ const CharterManagement = () => {
                       <div className="cm-summary-block">
                         <h5>Experience & Preferences</h5>
                         {guest.experience && <p><strong>Experience:</strong> {guest.experience}</p>}
-                        {guest.lifejackets && <p><strong>Lifejackets:</strong> {guest.lifejackets}</p>}
                         {typeof guest.nonSlip === 'boolean' && (
                           <p><strong>Non-slip shoes:</strong> {guest.nonSlip ? 'Yes' : 'No'}</p>
                         )}
@@ -1036,8 +1262,37 @@ const CharterManagement = () => {
 
                     <div className="cm-modal-section">
                       <h4>Invoice Summary</h4>
+                      {locked.charterFee !== undefined && locked.charterFee !== 0 && (
+                        <p><strong>Charter Fee:</strong> ${locked.charterFee}</p>
+                      )}
+                      {locked.provisioning !== undefined && locked.provisioning !== 0 && (
+                        <p><strong>Provisioning:</strong> ${locked.provisioning}</p>
+                      )}
+                      {locked.nationalParksFee !== undefined && locked.nationalParksFee !== 0 && (
+                        <p><strong>National Parks Fee:</strong> ${locked.nationalParksFee}</p>
+                      )}
+                      {locked.cruisingPermit !== undefined && locked.cruisingPermit !== 0 && (
+                        <p><strong>Cruising Permit:</strong> ${locked.cruisingPermit}</p>
+                      )}
+                      {locked.fuelSurcharge !== undefined && locked.fuelSurcharge !== 0 && (
+                        <p><strong>Fuel Surcharge:</strong> ${locked.fuelSurcharge}</p>
+                      )}
+                      {locked.visarDonation !== undefined && locked.visarDonation !== 0 && (
+                        <p><strong>Starlink High-Speed Internet Access:</strong> ${locked.visarDonation}</p>
+                      )}
+                      {locked.hotel !== undefined && locked.hotel !== 0 && (
+                        <p><strong>Stand Up Paddle Boards:</strong> ${locked.hotel}</p>
+                      )}
+                      {locked.instructorFee !== undefined && locked.instructorFee !== 0 && (
+                        <p><strong>ASA Certification Classes:</strong> ${locked.instructorFee}</p>
+                      )}
+                      {locked.otherAdditions !== undefined && locked.otherAdditions !== 0 && (
+                        <p><strong>Other Additions:</strong> ${locked.otherAdditions}</p>
+                      )}
                       {locked.totalAmount !== undefined && (
-                        <p><strong>Total Amount:</strong> ${locked.totalAmount}</p>
+                        <p style={{ marginTop: '10px', paddingTop: '10px', borderTop: '1px solid #ddd' }}>
+                          <strong>Total Amount:</strong> ${locked.totalAmount}
+                        </p>
                       )}
                       {locked.depositDue !== undefined && (
                         <p><strong>Deposit Due:</strong> ${locked.depositDue}</p>
@@ -1045,6 +1300,15 @@ const CharterManagement = () => {
                       {locked.balanceDue !== undefined && (
                         <p><strong>Balance Due:</strong> ${locked.balanceDue}</p>
                       )}
+                      <div className="cm-modal-actions" style={{ marginTop: '1rem' }}>
+                        <button
+                          type="button"
+                          className="btn-primary"
+                          onClick={() => handleGenerateInvoice(selectedRegistration)}
+                        >
+                          Generate Invoice
+                        </button>
+                      </div>
                     </div>
 
                     <div className="cm-modal-section">

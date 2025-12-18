@@ -114,7 +114,7 @@ const Charters = () => {
           <div className="charters-hero-overlay">
             <div className="charters-hero-content">
               <h1>Sailing Charters</h1>
-              <h2>Great Lakes, Caribbean, Sea of Cortex, Mediterranean Sea</h2>
+              <h2>Great Lakes, Caribbean Sea, Sea of Cortez, Mediterranean Sea</h2>
 
               <div className="charters-hero-details">
                 <span>Experience the Adventure of a Lifetime</span>
@@ -189,7 +189,7 @@ const Charters = () => {
           <div className="section-container">
             <h2 className="section-title">Accommodations</h2>
             <p className="section-description">
-              All sailors sleep aboard the yacht in luxurious Queen cabins. Extremely comfortable beds, ample storage lockers, private head & shower. Settle and sleep aboard the night prior to your charter start.
+              All sailors sleep aboard the yacht in luxurious Queen cabins. Extremely comfortable beds, ample storage lockers, in-cabin head & shower. Settle and sleep aboard the night prior to your charter start.
             </p>
             <ul className="feature-list feature-list-no-check" style={{ textAlign: 'center' }}>
               <li>6 Days / 6 Nights Aboard the Yacht</li>
@@ -269,8 +269,10 @@ const Charters = () => {
                     <path d="M3 8v8M21 8v8"/>
                   </svg>
                 </div>
-                <h3>Sail Inventory</h3>
-                <p>Complete sail inventory including spinnakers and racing gear</p>
+                <h3>Onboard Accommodations</h3>
+                <p>Snorkel gear, Stand Up Paddle boards,
+                        Scuba Shallow Dive equipment,
+                    and Starlink Internet Access avaliable</p>
               </div>
               <div className="feature-item">
                 <div className="feature-icon">

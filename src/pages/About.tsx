@@ -46,7 +46,7 @@ const About = () => {
           className="parallax-hero-image parallax" 
           data-speed="0.4"
           style={{
-            backgroundImage: 'url(https://images.unsplash.com/photo-1500530855697-b586d89ba3ee?ixlib=rb-4.0.3&auto=format&fit=crop&w=2000&q=80)'
+            backgroundImage: 'url(https://i.imgur.com/XLzJg2p.jpeg)'
           }}
         >
           <div className="parallax-overlay">
@@ -72,7 +72,7 @@ const About = () => {
           <div className="column-card">
             <div className="column-image">
               <img 
-                src="https://images.unsplash.com/photo-1522071820081-009f0129c71c?ixlib=rb-4.0.3&auto=format&fit=crop&w=800&q=80" 
+                src="https://i.imgur.com/BFx6of7.jpeg" 
                 alt="Leadership" 
               />
             </div>
@@ -85,7 +85,7 @@ const About = () => {
           <div className="column-card">
             <div className="column-image">
               <img 
-                src="https://images.unsplash.com/photo-1454165804606-c3d57bc86b40?ixlib=rb-4.0.3&auto=format&fit=crop&w=800&q=80" 
+                src="https://i.imgur.com/jQCgoOP.jpeg" 
                 alt="Smart Living" 
               />
             </div>
@@ -98,7 +98,7 @@ const About = () => {
           <div className="column-card">
             <div className="column-image">
               <img 
-                src="https://images.unsplash.com/photo-1522202176988-66273c2fd55f?ixlib=rb-4.0.3&auto=format&fit=crop&w=800&q=80" 
+                src="https://i.imgur.com/RNqfHZB.jpeg" 
                 alt="Resources" 
               />
             </div>
@@ -113,9 +113,7 @@ const About = () => {
         <div className="content-section">
           <h2>My Commitment</h2>
           <p>
-            I'm excited to connect with you and share more about how Smart Living can enhance 
-            your life. Feel free to reach out through the contact form or explore the various 
-            sections of this site.
+            TO ENHANCE THE LIVES OF THOSE WE TOUCH BY HELPING PEOPLE REACH THEIR GOALS.
           </p>
         </div>
       </div>
