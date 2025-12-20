@@ -72,6 +72,8 @@ const CharterGuestForm = () => {
           charterEndTime: guestData.charterEndTime || lockedFieldsData.charterEndTime || prev.charterEndTime || '',
           // Pre-fill phone from lockedFields if not already in guestData
           phone: guestData.phone || lockedFieldsData.phone || prev.phone || '',
+          // Pre-fill address from lockedFields if not already in guestData
+          address: guestData.address || lockedFieldsData.address || prev.address || '',
           guests: Array.isArray(guestData.guests) ? guestData.guests : [],
         }));
 
@@ -405,7 +407,7 @@ const CharterGuestForm = () => {
               <label>Mailing Address</label>
               <input
                 type="text"
-                value={formData.address || ''}
+                value={formData.address || lockedFields.address || ''}
                 onChange={(e) => handleChange('address', e.target.value)}
                 placeholder="Enter your mailing address"
                 autoComplete="off"
