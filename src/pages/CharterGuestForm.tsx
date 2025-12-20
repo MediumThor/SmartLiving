@@ -70,6 +70,8 @@ const CharterGuestForm = () => {
           // Pre-fill time fields from lockedFields if not already in guestData
           charterStartTime: guestData.charterStartTime || lockedFieldsData.charterStartTime || prev.charterStartTime || '',
           charterEndTime: guestData.charterEndTime || lockedFieldsData.charterEndTime || prev.charterEndTime || '',
+          // Pre-fill phone from lockedFields if not already in guestData
+          phone: guestData.phone || lockedFieldsData.phone || prev.phone || '',
           guests: Array.isArray(guestData.guests) ? guestData.guests : [],
         }));
 
@@ -393,8 +395,9 @@ const CharterGuestForm = () => {
               <label>Phone *</label>
               <input
                 type="tel"
-                value={formData.phone || ''}
+                value={lockedFields.phone || formData.phone || ''}
                 onChange={(e) => handleChange('phone', e.target.value)}
+                disabled={!!lockedFields.phone}
                 required
               />
             </div>
