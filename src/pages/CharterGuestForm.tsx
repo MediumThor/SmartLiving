@@ -24,6 +24,26 @@ const CharterGuestForm = () => {
     loadForm();
   }, [id]);
 
+  // Update guests array size when partySize changes
+  useEffect(() => {
+    const partySize = lockedFields.partySize || formData.partySize || 1;
+    const numberOfGuests = Math.max(0, partySize - 1);
+    const currentGuests = Array.isArray(formData.guests) ? formData.guests : [];
+    
+    // Only update if array size needs to change
+    if (currentGuests.length !== numberOfGuests) {
+      const updatedGuests = [...currentGuests];
+      // Pad or trim array to match numberOfGuests
+      while (updatedGuests.length < numberOfGuests) {
+        updatedGuests.push('');
+      }
+      if (updatedGuests.length > numberOfGuests) {
+        updatedGuests.length = numberOfGuests;
+      }
+      setFormData(prev => ({ ...prev, guests: updatedGuests }));
+    }
+  }, [lockedFields.partySize, formData.partySize]);
+
 
   // If opened with ?print=1, auto-trigger browser print once the form is loaded
   useEffect(() => {
@@ -50,9 +70,7 @@ const CharterGuestForm = () => {
           // Pre-fill time fields from lockedFields if not already in guestData
           charterStartTime: guestData.charterStartTime || lockedFieldsData.charterStartTime || prev.charterStartTime || '',
           charterEndTime: guestData.charterEndTime || lockedFieldsData.charterEndTime || prev.charterEndTime || '',
-          guests: Array.isArray(guestData.guests)
-            ? [...guestData.guests, '', '', '', ''].slice(0, 4)
-            : ['', '', '', ''],
+          guests: Array.isArray(guestData.guests) ? guestData.guests : [],
         }));
 
         // Pre-fill customer name from locked fields if available
@@ -478,58 +496,34 @@ const CharterGuestForm = () => {
             List additional guests (names only). Add age if any guest is a minor.
           </p>
           <div className="form-grid">
-            <div className="form-group">
-              <label>Guest 1</label>
+            {(() => {
+              // Get party size from formData or lockedFields, default to 1
+              const partySize = lockedFields.partySize || formData.partySize || 1;
+              // Number of additional guests (partySize - 1 for lead guest)
+              const numberOfGuests = Math.max(0, partySize - 1);
+              
+              // Get current guests array, ensuring it's properly sized
+              const currentGuests = Array.isArray(formData.guests) ? formData.guests : [];
+              const guestsArray = currentGuests.length >= numberOfGuests 
+                ? currentGuests.slice(0, numberOfGuests)
+                : [...currentGuests, ...Array(numberOfGuests - currentGuests.length).fill('')];
+              
+              return guestsArray.map((guest, index) => (
+                <div key={index} className="form-group">
+                  <label>Guest {index + 1}</label>
               <input
                 type="text"
-                value={formData.guests?.[0] || ''}
+                    value={guest || ''}
                 onChange={(e) => {
-                  const guests = Array.isArray(formData.guests) ? [...formData.guests] : ['', '', '', ''];
-                  guests[0] = e.target.value;
-                  handleChange('guests', guests);
-                }}
-                placeholder="Guest 1 — Full name (Age)"
+                      const updatedGuests = [...guestsArray];
+                      updatedGuests[index] = e.target.value;
+                      handleChange('guests', updatedGuests);
+                    }}
+                    placeholder={`Guest ${index + 1} — Full name (Age)`}
               />
             </div>
-            <div className="form-group">
-              <label>Guest 2</label>
-              <input
-                type="text"
-                value={formData.guests?.[1] || ''}
-                onChange={(e) => {
-                  const guests = Array.isArray(formData.guests) ? [...formData.guests] : ['', '', '', ''];
-                  guests[1] = e.target.value;
-                  handleChange('guests', guests);
-                }}
-                placeholder="Guest 2 — Full name (Age)"
-              />
-            </div>
-            <div className="form-group">
-              <label>Guest 3</label>
-              <input
-                type="text"
-                value={formData.guests?.[2] || ''}
-                onChange={(e) => {
-                  const guests = Array.isArray(formData.guests) ? [...formData.guests] : ['', '', '', ''];
-                  guests[2] = e.target.value;
-                  handleChange('guests', guests);
-                }}
-                placeholder="Guest 3 — Full name (Age)"
-              />
-            </div>
-            <div className="form-group">
-              <label>Guest 4</label>
-              <input
-                type="text"
-                value={formData.guests?.[3] || ''}
-                onChange={(e) => {
-                  const guests = Array.isArray(formData.guests) ? [...formData.guests] : ['', '', '', ''];
-                  guests[3] = e.target.value;
-                  handleChange('guests', guests);
-                }}
-                placeholder="Guest 4 — Full name (Age)"
-              />
-            </div>
+              ));
+            })()}
           </div>
         </fieldset>
 
@@ -696,36 +690,36 @@ const CharterGuestForm = () => {
               By submitting this agreement and the deposit, I acknowledge that I have read and agree to:
             </p>
             <div className="checkbox-group" style={{ marginBottom: '12px' }}>
-              <label>
-                <input
-                  type="checkbox"
-                  checked={formData.agreePolicies || false}
-                  onChange={(e) => handleChange('agreePolicies', e.target.checked)}
-                  required
-                />
+            <label>
+              <input
+                type="checkbox"
+                checked={formData.agreePolicies || false}
+                onChange={(e) => handleChange('agreePolicies', e.target.checked)}
+                required
+              />
                 The Terms & Conditions stated within *
-              </label>
-            </div>
+            </label>
+          </div>
             <div className="checkbox-group" style={{ marginBottom: '12px' }}>
-              <label>
-                <input
-                  type="checkbox"
-                  checked={formData.agreeWaiver || false}
-                  onChange={(e) => handleChange('agreeWaiver', e.target.checked)}
-                  required
-                />
+            <label>
+              <input
+                type="checkbox"
+                checked={formData.agreeWaiver || false}
+                onChange={(e) => handleChange('agreeWaiver', e.target.checked)}
+                required
+              />
                 The Liability Waiver *
-              </label>
-            </div>
+            </label>
+          </div>
             <div className="checkbox-group">
-              <label>
-                <input
-                  type="checkbox"
-                  checked={formData.photoConsent || false}
-                  onChange={(e) => handleChange('photoConsent', e.target.checked)}
-                />
+            <label>
+              <input
+                type="checkbox"
+                checked={formData.photoConsent || false}
+                onChange={(e) => handleChange('photoConsent', e.target.checked)}
+              />
                 And I consent to reasonable use of photos/video from this charter for marketing and storytelling.
-              </label>
+            </label>
             </div>
           </div>
         </fieldset>

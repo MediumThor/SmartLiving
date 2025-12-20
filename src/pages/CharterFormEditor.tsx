@@ -340,13 +340,19 @@ const CharterFormEditor = () => {
         updatedAt: serverTimestamp()
       };
 
-      // Only add createdAt if creating new document
+      // Always set createdAt when creating new document
+      // When editing, only set it if it doesn't already exist (for older forms)
       if (!isEditing) {
         formDoc.createdAt = serverTimestamp();
       }
 
       if (isEditing && id) {
-        await setDoc(doc(db, 'charterRegistrations', id), formDoc);
+        // Check if createdAt exists, if not, set it
+        const existingDoc = await getDoc(doc(db, 'charterRegistrations', id));
+        if (existingDoc.exists() && !existingDoc.data().createdAt) {
+          formDoc.createdAt = serverTimestamp();
+        }
+        await setDoc(doc(db, 'charterRegistrations', id), formDoc, { merge: true });
       } else {
         const newDocRef = await addDoc(collection(db, 'charterRegistrations'), formDoc);
         navigate(`/admin/charter-form/${newDocRef.id}`);
@@ -405,14 +411,20 @@ const CharterFormEditor = () => {
         updatedAt: serverTimestamp()
       };
 
-      // Only add createdAt if creating new document
+      // Always set createdAt when creating new document
+      // When editing, only set it if it doesn't already exist (for older forms)
       if (!isEditing) {
         formDoc.createdAt = serverTimestamp();
       }
 
       let formId = id;
       if (isEditing && id) {
-        await setDoc(doc(db, 'charterRegistrations', id), formDoc);
+        // Check if createdAt exists, if not, set it
+        const existingDoc = await getDoc(doc(db, 'charterRegistrations', id));
+        if (existingDoc.exists() && !existingDoc.data().createdAt) {
+          formDoc.createdAt = serverTimestamp();
+        }
+        await setDoc(doc(db, 'charterRegistrations', id), formDoc, { merge: true });
       } else {
         const newDocRef = await addDoc(collection(db, 'charterRegistrations'), formDoc);
         formId = newDocRef.id;

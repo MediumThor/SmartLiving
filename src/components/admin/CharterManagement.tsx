@@ -467,6 +467,7 @@ const CharterManagement = () => {
             <p><strong>End Date:</strong> ${format(locked.charterEndDate || guest.charterEndDate)}</p>
             <p><strong>End Time:</strong> ${endTime}</p>
             <p><strong>Party Size:</strong> ${format(locked.partySize || guest.partySize || 1)}</p>
+            <p><strong>Location:</strong> ${format(locked.location || guest.location)}</p>
           </div>
 
           <div class="section">
@@ -801,13 +802,56 @@ const CharterManagement = () => {
                     </div>
                     <div className="registration-details">
                       <p>
-                        <strong>Created:</strong> {reg.createdAt?.toDate ? 
-                          new Date(reg.createdAt.toDate()).toLocaleString() : 'N/A'}
+                        <strong>Created:</strong> {
+                          (() => {
+                            // If createdAt doesn't exist, fall back to updatedAt (for older forms)
+                            const timestamp = reg.createdAt || reg.updatedAt;
+                            if (!timestamp) return 'N/A';
+                            
+                            // Handle Firestore Timestamp
+                            if (timestamp.toDate && typeof timestamp.toDate === 'function') {
+                              return new Date(timestamp.toDate()).toLocaleString();
+                            }
+                            // Handle regular Date object
+                            if (timestamp instanceof Date) {
+                              return timestamp.toLocaleString();
+                            }
+                            // Handle timestamp number
+                            if (typeof timestamp === 'number') {
+                              return new Date(timestamp).toLocaleString();
+                            }
+                            // Handle string date
+                            if (typeof timestamp === 'string') {
+                              return new Date(timestamp).toLocaleString();
+                            }
+                            return 'N/A';
+                          })()
+                        }
                       </p>
                       {reg.updatedAt && (
                         <p>
-                          <strong>Updated:</strong> {reg.updatedAt?.toDate ? 
-                            new Date(reg.updatedAt.toDate()).toLocaleString() : 'N/A'}
+                          <strong>Updated:</strong> {
+                            (() => {
+                              if (!reg.updatedAt) return 'N/A';
+                              // Handle Firestore Timestamp
+                              if (reg.updatedAt.toDate && typeof reg.updatedAt.toDate === 'function') {
+                                return new Date(reg.updatedAt.toDate()).toLocaleString();
+                              }
+                              // Handle regular Date object
+                              if (reg.updatedAt instanceof Date) {
+                                return reg.updatedAt.toLocaleString();
+                              }
+                              // Handle timestamp number
+                              if (typeof reg.updatedAt === 'number') {
+                                return new Date(reg.updatedAt).toLocaleString();
+                              }
+                              // Handle string date
+                              if (typeof reg.updatedAt === 'string') {
+                                return new Date(reg.updatedAt).toLocaleString();
+                              }
+                              return 'N/A';
+                            })()
+                          }
                         </p>
                       )}
                     </div>
@@ -1032,6 +1076,9 @@ const CharterManagement = () => {
                         <p><strong>Charter Type:</strong> {locked.charterType || 'N/A'}</p>
                         <p><strong>Date:</strong> {locked.charterStartDate || locked.charterDate || locked.charterFromDate || 'N/A'}</p>
                         <p><strong>Start Time:</strong> {formatTime(locked.charterStartTime || locked.startTime || locked.charterFromTime)}</p>
+                        {locked.location && (
+                          <p><strong>Location:</strong> {locked.location}</p>
+                        )}
                         {locked.totalAmount !== undefined && (
                           <p><strong>Total Amount:</strong> ${locked.totalAmount}</p>
                         )}
@@ -1239,6 +1286,7 @@ const CharterManagement = () => {
                       <p><strong>End Date:</strong> {locked.charterEndDate || guest.charterEndDate || 'N/A'}</p>
                       <p><strong>End Time:</strong> {formatTime(locked.charterEndTime || guest.charterEndTime)}</p>
                       <p><strong>Party Size:</strong> {locked.partySize || guest.partySize || 1}</p>
+                      <p><strong>Location:</strong> {locked.location || guest.location || 'N/A'}</p>
                     </div>
 
                     <div className="cm-modal-section">
