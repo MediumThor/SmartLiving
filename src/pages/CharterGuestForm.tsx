@@ -82,44 +82,148 @@ const CharterGuestForm = () => {
     setSubmitting(true);
 
     try {
-      // Ensure we're saving all form data, including any fields that might have been filled
+      // Validate required fields
+      const validateRequired = (value: any, fieldName: string): string => {
+        const str = String(value || '').trim();
+        if (!str || str === '') {
+          return `${fieldName} is required`;
+        }
+        // Check for placeholder/invalid values
+        const invalidValues = ['none', 'n/a', 'na', 'null', 'undefined', 'none provided'];
+        if (invalidValues.includes(str.toLowerCase())) {
+          return `${fieldName} cannot be "${str}". Please enter a valid value.`;
+        }
+        return '';
+      };
+
+      // Validate phone number format (basic check)
+      const validatePhone = (phone: string, fieldName: string): string => {
+        const cleaned = phone.replace(/\D/g, ''); // Remove non-digits
+        if (cleaned.length < 10) {
+          return `${fieldName} must be a valid phone number (at least 10 digits)`;
+        }
+        return '';
+      };
+
+      // Collect validation errors
+      const errors: string[] = [];
+
+      // Required field validations
+      const fullName = (formData.fullName || '').trim();
+      if (!fullName) {
+        errors.push('Full Name is required');
+      }
+      
+      const phone = (formData.phone || '').trim();
+      const phoneError = validatePhone(phone, 'Phone');
+      if (phoneError) {
+        errors.push(phoneError);
+      }
+
+      const email = (formData.email || lockedFields.email || '').trim();
+      const emailError = validateRequired(email, 'Email');
+      if (emailError) {
+        errors.push(emailError);
+      }
+
+      const experience = (formData.experience || '').trim();
+      if (!experience) {
+        errors.push('Sailing Experience is required');
+      }
+
+      // Emergency Contact validations
+      const emgName = (formData.emgName || '').trim();
+      const emgNameError = validateRequired(emgName, 'Emergency Contact Name');
+      if (emgNameError) {
+        errors.push(emgNameError);
+      }
+
+      const emgPhone = (formData.emgPhone || '').trim();
+      const emgPhoneError = validatePhone(emgPhone, 'Emergency Contact Phone');
+      if (emgPhoneError) {
+        errors.push(emgPhoneError);
+      }
+
+      // Charter details validations
+      if (!formData.charterStartDate && !lockedFields.charterStartDate) {
+        errors.push('Charter Start Date is required');
+      }
+      if (!formData.charterStartTime && !lockedFields.charterStartTime) {
+        errors.push('Charter Start Time is required');
+      }
+      if (!formData.charterEndDate && !lockedFields.charterEndDate) {
+        errors.push('Charter End Date is required');
+      }
+      if (!formData.charterEndTime && !lockedFields.charterEndTime) {
+        errors.push('Charter End Time is required');
+      }
+      if (!formData.charterType && !lockedFields.charterType) {
+        errors.push('Charter Type is required');
+      }
+
+      // Agreements validations
+      if (!formData.agreePolicies) {
+        errors.push('You must agree to the Terms & Conditions');
+      }
+      if (!formData.agreeWaiver) {
+        errors.push('You must agree to the Liability Waiver');
+      }
+
+      // If there are validation errors, show them and stop submission
+      if (errors.length > 0) {
+        alert('Please fix the following errors:\n\n' + errors.join('\n'));
+        setSubmitting(false);
+        return;
+      }
+
+      // Ensure we're saving all form data, explicitly including all fields
+      // Use nullish coalescing to preserve empty strings but use defaults for undefined/null
       const dataToSave: any = {
         guestData: {
-          ...formData,
-          // Include any fields that were filled but might not be in formData
-          fullName: formData.fullName || '',
-          phone: formData.phone || '',
-          email: formData.email || lockedFields.email || '',
-          address: formData.address || '',
-          allergies: formData.allergies || '',
-          medical: formData.medical || '',
-          experience: formData.experience || '',
-          nonSlip: formData.nonSlip || false,
-          emgName: formData.emgName || '',
-          emgPhone: formData.emgPhone || '',
-          emgRelation: formData.emgRelation || '',
-          agreePolicies: formData.agreePolicies || false,
-          agreeWaiver: formData.agreeWaiver || false,
-          photoConsent: formData.photoConsent || false,
-          signature: formData.signature || '',
-          notes: formData.notes || '',
+          // Lead Guest fields (using validated/trimmed values)
+          fullName: fullName,
+          phone: phone,
+          email: email,
+          address: (formData.address ?? '').trim(),
+          
+          // Safety & Health fields
+          allergies: (formData.allergies ?? '').trim(),
+          medical: (formData.medical ?? '').trim(),
+          experience: experience,
+          nonSlip: formData.nonSlip ?? false,
+          
+          // Emergency Contact fields (using validated/trimmed values)
+          emgName: emgName,
+          emgPhone: emgPhone,
+          emgRelation: (formData.emgRelation ?? '').trim(),
+          
+          // Agreements & Waiver
+          agreePolicies: formData.agreePolicies ?? false,
+          agreeWaiver: formData.agreeWaiver ?? false,
+          photoConsent: formData.photoConsent ?? false,
+          signature: formData.signature ?? '',
+          notes: formData.notes ?? '',
+          
+          // Guest roster
           guests: Array.isArray(formData.guests)
             ? formData.guests.map((g: any) => (typeof g === 'string' ? g.trim() : '')).filter(Boolean)
             : [],
-          charterType: formData.charterType || lockedFields.charterType || '',
-          charterStartDate: formData.charterStartDate || lockedFields.charterStartDate || '',
-          charterStartTime: formData.charterStartTime || lockedFields.charterStartTime || '',
-          charterEndDate: formData.charterEndDate || lockedFields.charterEndDate || '',
-          charterEndTime: formData.charterEndTime || lockedFields.charterEndTime || '',
-          duration: formData.duration || lockedFields.duration || '',
-          location: formData.location || lockedFields.location || '',
-          partySize: formData.partySize || lockedFields.partySize || 1
+          
+          // Charter details (use locked fields as fallback)
+          charterType: formData.charterType ?? lockedFields.charterType ?? '',
+          charterStartDate: formData.charterStartDate ?? lockedFields.charterStartDate ?? '',
+          charterStartTime: formData.charterStartTime ?? lockedFields.charterStartTime ?? '',
+          charterEndDate: formData.charterEndDate ?? lockedFields.charterEndDate ?? '',
+          charterEndTime: formData.charterEndTime ?? lockedFields.charterEndTime ?? '',
+          location: formData.location ?? lockedFields.location ?? '',
+          partySize: formData.partySize ?? lockedFields.partySize ?? 1
         },
         status: 'completed',
         updatedAt: serverTimestamp()
       };
 
       console.log('Saving guest data:', dataToSave.guestData); // Debug log
+      console.log('Form data state:', formData); // Debug log to see what's in formData
 
       await setDoc(doc(db, 'charterRegistrations', id!), dataToSave, { merge: true });
 
@@ -201,15 +305,6 @@ const CharterGuestForm = () => {
                 onChange={(e) => handleChange('charterEndTime', e.target.value)}
                 disabled={!!lockedFields.charterEndTime}
                 required
-              />
-            </div>
-            <div className="form-group">
-              <label>Duration</label>
-              <input
-                type="text"
-                value={lockedFields.duration || formData.duration || ''}
-                disabled
-                className="readonly"
               />
             </div>
             <div className="form-group">

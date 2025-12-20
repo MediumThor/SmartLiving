@@ -390,8 +390,14 @@ const CharterManagement = () => {
     const printWindow = window.open('', '_blank', 'width=900,height=1000');
     if (!printWindow) return;
 
-    const format = (value: any) => (value === undefined || value === null || value === '' ? 'N/A' : String(value));
-    const startTime = formatTime(locked.startTime || locked.charterFromTime || guest.startTime);
+    const format = (value: any) => {
+      if (value === undefined || value === null || value === '') return 'N/A';
+      const str = String(value).trim();
+      if (str.toLowerCase() === 'none') return 'None';
+      return str;
+    };
+    const startTime = formatTime(locked.charterStartTime || locked.startTime || locked.charterFromTime || guest.charterStartTime || guest.startTime);
+    const endTime = formatTime(locked.charterEndTime || guest.charterEndTime);
 
     printWindow.document.write(`
       <html>
@@ -456,8 +462,10 @@ const CharterManagement = () => {
           <div class="section">
             <h2>Charter Details</h2>
             <p><strong>Charter Type:</strong> ${format(locked.charterType || guest.charterType)}</p>
-            <p><strong>Date:</strong> ${format(locked.charterDate || locked.charterFromDate || guest.charterDate)}</p>
+            <p><strong>Date:</strong> ${format(locked.charterStartDate || locked.charterDate || locked.charterFromDate || guest.charterStartDate || guest.charterDate)}</p>
             <p><strong>Start Time:</strong> ${startTime}</p>
+            <p><strong>End Date:</strong> ${format(locked.charterEndDate || guest.charterEndDate)}</p>
+            <p><strong>End Time:</strong> ${endTime}</p>
             <p><strong>Party Size:</strong> ${format(locked.partySize || guest.partySize || 1)}</p>
           </div>
 
@@ -465,7 +473,7 @@ const CharterManagement = () => {
             <h2>Lead Guest</h2>
             <p><strong>Name:</strong> ${format(guest.fullName || locked.chartererName)}</p>
             <p><strong>Email:</strong> ${format(guest.email || locked.email || selectedRegistration.guestEmail)}</p>
-            <p><strong>Phone:</strong> ${format(guest.phone)}</p>
+            <p><strong>Phone:</strong> ${format(guest.phone || locked.phone)}</p>
             <p><strong>Address:</strong> ${format(guest.address)}</p>
           </div>
 
@@ -483,10 +491,20 @@ const CharterManagement = () => {
 
           <div class="section">
             <h2>Health & Safety</h2>
-            <p><strong>Allergies:</strong> ${format(guest.allergies)}</p>
-            <p><strong>Medical Notes:</strong> ${format(guest.medical)}</p>
+            <p><strong>Allergies:</strong> ${
+              guest.allergies && String(guest.allergies).trim().toLowerCase() !== 'none'
+                ? format(guest.allergies)
+                : 'None'
+            }</p>
+            <p><strong>Medical Notes:</strong> ${
+              guest.medical && String(guest.medical).trim().toLowerCase() !== 'none'
+                ? format(guest.medical)
+                : 'None'
+            }</p>
             <p><strong>Emergency Contact:</strong> ${
-              [guest.emgName, guest.emgRelation, guest.emgPhone].filter(Boolean).join(' • ') || 'N/A'
+              [guest.emgName, guest.emgRelation, guest.emgPhone]
+                .filter(v => v && String(v).trim() !== '' && String(v).trim().toLowerCase() !== 'none')
+                .join(' • ') || 'N/A'
             }</p>
           </div>
 
@@ -759,12 +777,23 @@ const CharterManagement = () => {
                 const effectiveStatus: CharterRegistration['status'] =
                   (reg.status as CharterRegistration['status']) || (hasGuestData ? 'completed' : 'draft');
 
+                const guest = reg.guestData || {};
+                const locked = reg.lockedFields || {};
+                const displayEmail = guest.email || locked.email || reg.guestEmail || 'No email set';
+                const displayPhone = guest.phone || locked.phone || 'N/A';
+                const displayName = guest.fullName || locked.chartererName || 'Guest';
+
                 return (
                   <div key={reg.id} className="registration-card">
                     <div className="registration-header">
                       <div>
                         <h3>Registration Form</h3>
-                        <p className="registration-email">{reg.guestEmail || 'No email set'}</p>
+                        <p className="registration-email">{displayEmail}</p>
+                        {displayPhone !== 'N/A' && (
+                          <p style={{ margin: '4px 0 0 0', fontSize: '0.9rem', color: '#666' }}>
+                            📞 {displayPhone}
+                          </p>
+                        )}
                       </div>
                       <span className={`status-badge-button ${getStatusClass(effectiveStatus)}`} style={{ pointerEvents: 'none' }}>
                         {getStatusLabel(effectiveStatus)}
@@ -783,28 +812,36 @@ const CharterManagement = () => {
                       )}
                     </div>
                     <div className="registration-details">
-                      {reg.lockedFields && (
-                        <div className="locked-fields-preview">
-                          <p><strong>Charter Date:</strong> {reg.lockedFields.charterDate || reg.lockedFields.charterFromDate || 'Not set'}</p>
-                          <p><strong>Start Time:</strong> {formatTime(reg.lockedFields.startTime || reg.lockedFields.charterFromTime)}</p>
-                          {reg.lockedFields.chartererName && (
-                            <p><strong>Guest:</strong> {reg.lockedFields.chartererName}</p>
-                          )}
-                          {(reg.customerLink || reg.customerLinkPath) && (
-                            <p style={{ fontSize: '0.85rem', color: '#555' }}>
-                              <strong>Customer Link:</strong>{' '}
-                              <a 
-                                href={reg.customerLink || `https://www.briankendzor.com${reg.customerLinkPath}`}
-                                target="_blank"
-                                rel="noopener noreferrer"
-                                style={{ color: '#1a73e8', textDecoration: 'underline' }}
-                              >
-                                {reg.customerLink || `https://www.briankendzor.com${reg.customerLinkPath}`}
-                              </a>
-                            </p>
-                          )}
-                        </div>
-                      )}
+                      <div className="locked-fields-preview">
+                        <p><strong>Guest Name:</strong> {displayName}</p>
+                        <p><strong>Email:</strong> {displayEmail}</p>
+                        <p><strong>Phone:</strong> {displayPhone}</p>
+                        {reg.lockedFields && (
+                          <>
+                            <p><strong>Charter Date:</strong> {locked.charterStartDate || locked.charterDate || locked.charterFromDate || 'Not set'}</p>
+                            <p><strong>Start Time:</strong> {formatTime(locked.charterStartTime || locked.startTime || locked.charterFromTime)}</p>
+                            {locked.charterType && (
+                              <p><strong>Charter Type:</strong> {locked.charterType}</p>
+                            )}
+                            {locked.partySize && (
+                              <p><strong>Party Size:</strong> {locked.partySize}</p>
+                            )}
+                          </>
+                        )}
+                        {(reg.customerLink || reg.customerLinkPath) && (
+                          <p style={{ fontSize: '0.85rem', color: '#555', marginTop: '8px' }}>
+                            <strong>Customer Link:</strong>{' '}
+                            <a 
+                              href={reg.customerLink || `https://www.briankendzor.com${reg.customerLinkPath}`}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              style={{ color: '#1a73e8', textDecoration: 'underline' }}
+                            >
+                              {reg.customerLink || `https://www.briankendzor.com${reg.customerLinkPath}`}
+                            </a>
+                          </p>
+                        )}
+                      </div>
                       {hasGuestData && (
                         <div className="completed-form-preview" style={{
                           background: '#f0f7ff',
@@ -817,17 +854,17 @@ const CharterManagement = () => {
                             ✅ Form Completed - Click "View Full Details" to see all guest information
                           </p>
                           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: '8px' }}>
-                            {reg.guestData.fullName && (
-                              <p><strong>Guest Name:</strong> {reg.guestData.fullName}</p>
+                            {guest.experience && (
+                              <p><strong>Sailing Experience:</strong> {guest.experience}</p>
                             )}
-                            {reg.guestData.phone && (
-                              <p><strong>Phone:</strong> {reg.guestData.phone}</p>
+                            {guest.allergies && String(guest.allergies).trim().toLowerCase() !== 'none' && (
+                              <p><strong>Allergies:</strong> {guest.allergies}</p>
                             )}
-                            {reg.guestData.experience && (
-                              <p><strong>Sailing Experience:</strong> {reg.guestData.experience}</p>
+                            {guest.medical && String(guest.medical).trim().toLowerCase() !== 'none' && (
+                              <p><strong>Medical Notes:</strong> {guest.medical}</p>
                             )}
-                            {reg.guestData.allergies && (
-                              <p><strong>Allergies:</strong> {reg.guestData.allergies}</p>
+                            {Array.isArray(guest.guests) && guest.guests.filter(Boolean).length > 0 && (
+                              <p><strong>Additional Guests:</strong> {guest.guests.filter(Boolean).length}</p>
                             )}
                           </div>
                         </div>
@@ -993,8 +1030,8 @@ const CharterManagement = () => {
                       <div className="cm-summary-block">
                         <h5>Charter Details</h5>
                         <p><strong>Charter Type:</strong> {locked.charterType || 'N/A'}</p>
-                        <p><strong>Date:</strong> {locked.charterDate || locked.charterFromDate || 'N/A'}</p>
-                        <p><strong>Start Time:</strong> {formatTime(locked.startTime || locked.charterFromTime)}</p>
+                        <p><strong>Date:</strong> {locked.charterStartDate || locked.charterDate || locked.charterFromDate || 'N/A'}</p>
+                        <p><strong>Start Time:</strong> {formatTime(locked.charterStartTime || locked.startTime || locked.charterFromTime)}</p>
                         {locked.totalAmount !== undefined && (
                           <p><strong>Total Amount:</strong> ${locked.totalAmount}</p>
                         )}
@@ -1009,9 +1046,9 @@ const CharterManagement = () => {
                       <div className="cm-summary-block">
                         <h5>Lead Guest</h5>
                         <p><strong>Name:</strong> {guest.fullName || locked.chartererName || 'N/A'}</p>
-                        <p><strong>Email:</strong> {guest.email || locked.email || selectedCustomer.email}</p>
-                        {guest.phone && <p><strong>Phone:</strong> {guest.phone}</p>}
-                        {guest.address && <p><strong>Address:</strong> {guest.address}</p>}
+                        <p><strong>Email:</strong> {guest.email || locked.email || selectedCustomer.email || 'N/A'}</p>
+                        <p><strong>Phone:</strong> {guest.phone || locked.phone || 'N/A'}</p>
+                        <p><strong>Address:</strong> {guest.address || 'N/A'}</p>
                       </div>
 
                       <div className="cm-summary-block">
@@ -1034,7 +1071,9 @@ const CharterManagement = () => {
                         {(guest.emgName || guest.emgPhone || guest.emgRelation) && (
                           <p>
                             <strong>Emergency Contact:</strong>{' '}
-                            {[guest.emgName, guest.emgRelation, guest.emgPhone].filter(Boolean).join(' • ')}
+                            {[guest.emgName, guest.emgRelation, guest.emgPhone]
+                              .filter(v => v && String(v).trim() !== '' && String(v).trim().toLowerCase() !== 'none')
+                              .join(' • ') || 'N/A'}
                           </p>
                         )}
                       </div>
@@ -1195,17 +1234,19 @@ const CharterManagement = () => {
                     <div className="cm-modal-section">
                       <h4>Charter Details</h4>
                       <p><strong>Charter Type:</strong> {locked.charterType || guest.charterType || 'N/A'}</p>
-                      <p><strong>Date:</strong> {locked.charterDate || locked.charterFromDate || guest.charterDate || 'N/A'}</p>
-                      <p><strong>Start Time:</strong> {formatTime(locked.startTime || locked.charterFromTime || guest.startTime)}</p>
+                      <p><strong>Date:</strong> {locked.charterStartDate || locked.charterDate || locked.charterFromDate || guest.charterStartDate || guest.charterDate || 'N/A'}</p>
+                      <p><strong>Start Time:</strong> {formatTime(locked.charterStartTime || locked.startTime || locked.charterFromTime || guest.charterStartTime || guest.startTime)}</p>
+                      <p><strong>End Date:</strong> {locked.charterEndDate || guest.charterEndDate || 'N/A'}</p>
+                      <p><strong>End Time:</strong> {formatTime(locked.charterEndTime || guest.charterEndTime)}</p>
                       <p><strong>Party Size:</strong> {locked.partySize || guest.partySize || 1}</p>
                     </div>
 
                     <div className="cm-modal-section">
                       <h4>Lead Guest</h4>
                       <p><strong>Name:</strong> {guest.fullName || locked.chartererName || 'N/A'}</p>
-                      <p><strong>Email:</strong> {guest.email || locked.email || selectedRegistration.guestEmail}</p>
-                      {guest.phone && <p><strong>Phone:</strong> {guest.phone}</p>}
-                      {guest.address && <p><strong>Address:</strong> {guest.address}</p>}
+                      <p><strong>Email:</strong> {guest.email || locked.email || selectedRegistration.guestEmail || 'N/A'}</p>
+                      <p><strong>Phone:</strong> {guest.phone || locked.phone || 'N/A'}</p>
+                      <p><strong>Address:</strong> {guest.address || 'N/A'}</p>
                     </div>
 
                     <div className="cm-modal-section">
@@ -1223,14 +1264,24 @@ const CharterManagement = () => {
 
                     <div className="cm-modal-section">
                       <h4>Health & Safety</h4>
-                      {guest.allergies && <p><strong>Allergies:</strong> {guest.allergies}</p>}
-                      {guest.medical && <p><strong>Medical Notes:</strong> {guest.medical}</p>}
-                      {(guest.emgName || guest.emgPhone || guest.emgRelation) && (
-                        <p>
-                          <strong>Emergency Contact:</strong>{' '}
-                          {[guest.emgName, guest.emgRelation, guest.emgPhone].filter(Boolean).join(' • ')}
-                        </p>
-                      )}
+                      <p><strong>Allergies:</strong> {
+                        guest.allergies && 
+                        String(guest.allergies).trim().toLowerCase() !== 'none' 
+                          ? guest.allergies 
+                          : 'None'
+                      }</p>
+                      <p><strong>Medical Notes:</strong> {
+                        guest.medical && 
+                        String(guest.medical).trim().toLowerCase() !== 'none' 
+                          ? guest.medical 
+                          : 'None'
+                      }</p>
+                      <p>
+                        <strong>Emergency Contact:</strong>{' '}
+                        {[guest.emgName, guest.emgRelation, guest.emgPhone]
+                          .filter(v => v && String(v).trim() !== '' && String(v).trim().toLowerCase() !== 'none')
+                          .join(' • ') || 'N/A'}
+                      </p>
                     </div>
 
                     <div className="cm-modal-section">

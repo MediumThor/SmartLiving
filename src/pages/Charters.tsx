@@ -129,19 +129,16 @@ const Charters = () => {
         {/* Overview Section */}
         <section className="charters-section">
           <div className="section-container">
-            <h2 className="section-title">Compete. Learn. Live the Sailing Life.</h2>
+            <h2 className="section-title">RELAX. EXPLORE. EXPERIENCE SAILING.</h2>
             <p className="section-description">
-              Join us for an unforgettable hands-on sailing experience. Step aboard a performance 
-              sailing yacht and become part of a real crew sailing through some of the most beautiful 
-              waters in the world. This sailing adventure is ideal for sailors who want to experience 
-              the thrill of sailing in a relaxed, supportive environment.
+              Join us for a memorable sailing experience designed for guests who want to enjoy life on the water. Step aboard a beautiful sailing yacht and explore stunning destinations while our experienced crew ensures a safe, comfortable journey.
+
             </p>
             <p className="section-description">
-              Whether you're a seasoned sailor or just beginning your journey, you'll learn valuable 
-              skills, make lasting friendships, and experience the freedom that comes from life on 
-              the water. These trips take on a unique personality, and we invite you to be part of 
-              our community.
+              This experience is perfect for guests who want to enjoy the thrill of sailing in a relaxed, welcoming environment—no prior sailing experience required. For those who want to learn, professional ASA-certified instruction is available, offering hands-on learning at your own pace.
             </p>
+             <p className="section-description">
+Whether you’re here to unwind, learn the basics, or work toward formal sailing education, you’ll enjoy breathtaking views, meaningful connections, and the freedom of life at sea. Each trip has its own character, and we welcome you as part of our sailing community.            </p>
             <div style={{ marginTop: '2rem', textAlign: 'center' }}>
               <button
                 type="button"
@@ -153,7 +150,7 @@ const Charters = () => {
                   }
                 }}
               >
-                Inquire About This Charter
+                Inquire About A Charter
               </button>
             </div>
           </div>

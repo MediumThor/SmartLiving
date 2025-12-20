@@ -11,7 +11,6 @@ interface CharterFormData {
   charterStartTime: string;
   charterEndDate: string;
   charterEndTime: string;
-  duration: string;
   charterType: string;
   partySize: number;
   location: string;
@@ -82,7 +81,6 @@ const CAPTAIN_LOCKED_FIELDS = [
   'charterStartTime',
   'charterEndDate',
   'charterEndTime',
-  'duration',
   'charterType',
   'partySize',
   'location',
@@ -136,7 +134,6 @@ const CharterFormEditor = () => {
     charterStartTime: '',
     charterEndDate: '',
     charterEndTime: '',
-    duration: '',
     charterType: '',
     partySize: 1,
     location: '',
@@ -204,12 +201,9 @@ const CharterFormEditor = () => {
 
   useEffect(() => {
     calculateTotals();
-    calculateDuration();
   }, [formData.charterFee, formData.provisioning, formData.nationalParksFee, 
       formData.cruisingPermit, formData.fuelSurcharge, formData.visarDonation,
-      formData.hotel, formData.instructorFee, formData.otherAdditions, formData.depositDue,
-      formData.charterStartDate, formData.charterStartTime,
-      formData.charterEndDate, formData.charterEndTime]);
+      formData.hotel, formData.instructorFee, formData.otherAdditions, formData.depositDue]);
 
   const loadInquiry = async () => {
     try {
@@ -256,40 +250,6 @@ const CharterFormEditor = () => {
       console.error('Error loading form:', error);
     } finally {
       setLoading(false);
-    }
-  };
-
-  const calculateDuration = () => {
-    if (formData.charterStartDate && formData.charterEndDate) {
-      const start = new Date(`${formData.charterStartDate}T${formData.charterStartTime || '00:00'}`);
-      const end = new Date(`${formData.charterEndDate}T${formData.charterEndTime || '00:00'}`);
-      const diffMs = end.getTime() - start.getTime();
-      
-      if (!isNaN(diffMs) && diffMs >= 0) {
-        const diffDays = diffMs / (1000 * 60 * 60 * 24);
-        const diffHours = diffMs / (1000 * 60 * 60);
-        
-        let durationText = '';
-        if (diffDays >= 1) {
-          const days = Math.floor(diffDays);
-          const hours = Math.round((diffDays - days) * 24);
-          durationText = days > 0 ? `${days} day${days !== 1 ? 's' : ''}` : '';
-          if (hours > 0 && days === 0) {
-            durationText = `${hours} hour${hours !== 1 ? 's' : ''}`;
-          } else if (hours > 0) {
-            durationText += ` ${hours} hour${hours !== 1 ? 's' : ''}`;
-          }
-        } else {
-          const hours = Math.round(diffHours);
-          durationText = `${hours} hour${hours !== 1 ? 's' : ''}`;
-        }
-        
-        setFormData(prev => ({ 
-          ...prev, 
-          duration: durationText,
-          totalNights: Math.ceil(diffDays)
-        }));
-      }
     }
   };
 
@@ -683,16 +643,6 @@ const CharterFormEditor = () => {
                 value={formData.charterEndTime}
                 onChange={(e) => handleChange('charterEndTime', e.target.value)}
                 required
-              />
-            </div>
-            <div className="form-group">
-              <label>Duration (auto-calculated)</label>
-              <input
-                type="text"
-                value={formData.duration}
-                readOnly
-                className="readonly"
-                placeholder="Will be calculated automatically"
               />
             </div>
             <div className="form-group">
