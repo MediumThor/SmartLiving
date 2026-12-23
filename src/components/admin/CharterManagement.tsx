@@ -4,7 +4,7 @@ import { useState, useEffect, type ReactNode } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import {
   LuArrowLeft, LuCalendarDays, LuChevronDown, LuChevronRight, LuEllipsis, LuFileText,
-  LuInbox, LuMail, LuPencil, LuPhone, LuPlus, LuPrinter, LuReceiptText, LuRefreshCw,
+  LuInbox, LuMail, LuMapPin, LuPencil, LuPhone, LuPlus, LuPrinter, LuReceiptText, LuRefreshCw,
   LuSearch, LuShip, LuTrash2, LuUsers,
 } from 'react-icons/lu';
 import { collection, getDocs, query, orderBy, doc, deleteDoc, setDoc, serverTimestamp } from 'firebase/firestore';
@@ -333,25 +333,29 @@ function Registration({ reg, change, close, draft, edit }: {
     {pending === 'delete' && <p role="status">Deleting registration…</p>}
     {error === 'delete' && <p role="alert">Couldn’t delete this registration. Please try again.</p>}
     <section className="charter-trip">
-      <div className="inbox-line">
+      <div className="charter-trip-heading">
         <h3>{info.type}</h3>
+        <div className="inbox-trip">
+          <span><LuUsers /> {info.party}</span>
+          {locked.yachtName && <span><LuShip /> {locked.yachtName}</span>}
+          {info.location && <span><LuMapPin /> {info.location}</span>}
+        </div>
         <span className={`charter-status ${info.status}`}>{info.label}</span>
       </div>
-      <div className="inbox-trip">
-        <span><LuUsers /> {info.party}</span>
-        {locked.yachtName && <span><LuShip /> {locked.yachtName}</span>}
-        {info.location && <span>{info.location}</span>}
-      </div>
       <div className="charter-dates">
-        <div><span><LuCalendarDays /> Start</span>
-          <strong>{info.start ? formatDate(info.start) : 'Not set'}</strong> {info.startTime && formatTime(info.startTime)}
+        <div>
+          <span><LuCalendarDays /> Start</span>
+          <strong>{info.start ? formatDate(info.start) : 'Not set'}</strong>
+          {info.startTime && <time dateTime={info.startTime}>{formatTime(info.startTime)}</time>}
         </div>
-        <div><span><LuCalendarDays /> End</span>
-          <strong>{info.end ? formatDate(info.end) : 'Not set'}</strong> {info.endTime && formatTime(info.endTime)}
+        <div>
+          <span><LuCalendarDays /> End</span>
+          <strong>{info.end ? formatDate(info.end) : 'Not set'}</strong>
+          {info.endTime && <time dateTime={info.endTime}>{formatTime(info.endTime)}</time>}
         </div>
       </div>
       <div className="charter-actions">
-        {info.status !== 'completed' && <Link className="charter-new" to={`/admin/charter-form/${reg.id}`}>
+        {info.status !== 'completed' && <Link to={`/admin/charter-form/${reg.id}`}>
           <LuPencil /> {info.status === 'draft' ? 'Continue draft' : 'Edit agreement'}
         </Link>}
         <button onClick={() => printTrip(reg, summary)}><LuPrinter /> Print summary</button>
@@ -367,7 +371,7 @@ function Registration({ reg, change, close, draft, edit }: {
         emailed={!!reg.emailedAt} onSent={() => change(reg.id, { emailedAt: true })} />}
     </section>
     <details className="charter-section" open={info.status === 'completed'}>
-      <summary>Guest details <LuChevronDown /></summary>
+      <summary><LuUsers /> Guest details <LuChevronDown /></summary>
       <dl>
         {guest.address && <><dt>Address</dt><dd>{guest.address}</dd></>}
         <dt>Additional guests</dt><dd>{additional.join(', ') || 'None listed'}</dd>
@@ -380,7 +384,7 @@ function Registration({ reg, change, close, draft, edit }: {
       </dl>
     </details>
     <details className="charter-section">
-      <summary>Vessel &amp; agreement <LuChevronDown /></summary>
+      <summary><LuShip /> Vessel &amp; agreement <LuChevronDown /></summary>
       <dl>
         <dt>Company</dt><dd>{locked.companyName || 'Not set'}</dd>
         <dt>Charterer</dt><dd>{locked.chartererName || 'Not set'}</dd>
@@ -394,7 +398,7 @@ function Registration({ reg, change, close, draft, edit }: {
       <Link to={`/admin/charter-form/${reg.id}`}><LuFileText /> View agreement</Link>
     </details>
     <details className="charter-section">
-      <summary>Invoice summary {locked.totalAmount != null && <span>{money(locked.totalAmount)}</span>} <LuChevronDown /></summary>
+      <summary><LuReceiptText /> Invoice summary {locked.totalAmount != null && <span>{money(locked.totalAmount)}</span>} <LuChevronDown /></summary>
       <dl>
         {charges.map(({ label, amount }) => <div key={label}><dt>{label}</dt><dd>{amount ? money(amount) : 'Included'}</dd></div>)}
         <dt>Total</dt><dd>{locked.totalAmount != null ? money(locked.totalAmount) : 'Not set'}</dd>
@@ -404,7 +408,7 @@ function Registration({ reg, change, close, draft, edit }: {
     </details>
     <div className="inbox-composer">
       <label htmlFor="trip-summary"><LuPencil /> Admin summary</label>
-      <textarea id="trip-summary" rows={3} value={summary} disabled={!!pending}
+      <textarea id="trip-summary" rows={2} value={summary} disabled={!!pending}
         onChange={event => { edit(event.target.value); setSaved(false); }} />
       {error === 'save' && <p role="alert">Couldn’t save the summary. Please try again.</p>}
       <div className="inbox-line">

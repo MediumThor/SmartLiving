@@ -34,48 +34,115 @@
 }
 .charter-status.completed { background: #d8f1e6; color: #11644b; }
 .charter-status.sent { background: #fff0cf; color: #885407; }
-.charter-workspace .inbox-contact a { word-break: break-word; }
+.charter-workspace .inbox-reader { container-type: inline-size; }
+.charter-workspace .inbox-contact { display: flex; flex-wrap: wrap; gap: 3px 18px; }
+.charter-workspace .inbox-contact h2 { flex-basis: 100%; margin: 0; }
+.charter-workspace .inbox-contact a { margin: 0; min-width: 0; }
 .charter-workspace h3 { margin: 0; font-size: 18px; color: var(--ink); letter-spacing: -.3px; }
-.charter-trip { padding: 20px 0 14px; }
-.charter-trip .inbox-line { justify-content: space-between; }
+.charter-trip { display: grid; gap: 16px; padding: 20px 0; }
+.charter-trip-heading {
+  display: grid;
+  grid-template-columns: fit-content(35%) minmax(0, 1fr) auto;
+  gap: 8px 16px;
+  align-items: center;
+}
+.charter-trip-heading .inbox-trip {
+  margin: 0;
+  padding-left: 16px;
+  border-left: 1px solid var(--line);
+}
+.charter-trip-heading .inbox-trip span { min-width: 0; }
 .charter-dates {
   display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 14px;
-  margin: 18px 0 12px;
-  padding: 16px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  padding: 16px 0;
   background: var(--mist);
-  border-radius: 10px;
-  color: var(--muted);
-  font-size: 14px;
+  border-radius: 12px;
 }
-.charter-dates div + div { border-left: 1px solid var(--line); padding-left: 18px; }
-.charter-dates span { display: flex; align-items: center; gap: 6px; font-weight: 600; color: var(--deep-sea); }
-.charter-dates strong { display: block; margin: 5px 0 1px; font-size: 16px; color: var(--ink); }
+.charter-dates div {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+  padding: 0 20px;
+}
+.charter-dates div + div { border-left: 1px solid var(--line); }
+.charter-dates span {
+  display: flex;
+  flex-basis: 100%;
+  align-items: center;
+  gap: 6px;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--deep-sea);
+}
+.charter-dates strong { font-size: 17px; color: var(--ink); }
+.charter-dates time { margin: 0; font-size: 14px; color: var(--muted); }
 .charter-actions, .charter-record-times { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 16px; }
-.charter-workspace .charter-actions :is(a, button):not(.charter-new), .charter-workspace .charter-latest {
+.charter-workspace .charter-history .charter-actions a, .charter-workspace .charter-latest {
   padding: 10px 0;
   color: var(--deep-sea);
   font-weight: 600;
 }
-.charter-workspace .charter-actions :is(a, button):not(.charter-new):hover, .charter-workspace .charter-latest:hover {
+.charter-workspace .charter-history .charter-actions a:hover, .charter-workspace .charter-latest:hover {
   text-decoration: underline;
   background: transparent;
 }
-.charter-trip .customer-mail { margin: 10px 0 4px; font-size: 14px; background: var(--mist); }
-.charter-workspace .customer-mail button + button { background: white; color: var(--deep-sea); border: 1px solid var(--line); }
+.charter-trip .charter-actions {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  align-items: stretch;
+  gap: 8px;
+}
+.charter-trip .charter-actions :is(a, button) {
+  justify-content: center;
+  text-align: center;
+  gap: 7px;
+  min-height: 42px;
+  padding: 8px;
+  border: 1px solid var(--line);
+  font-weight: 600;
+  color: var(--deep-sea);
+}
+.charter-trip .charter-actions :is(a, button):hover {
+  background: #ecf7f5;
+  border-color: #9acfc8;
+  color: var(--deep-sea);
+}
+.charter-trip .customer-mail {
+  margin: 0;
+  padding: 18px 20px;
+  gap: 4px 20px;
+  background: #eff9f7;
+  border-color: #c9e6e1;
+  border-radius: 12px;
+  font-size: 14px;
+}
+.charter-trip .customer-mail > strong { font-size: 16px; }
+.charter-trip .customer-mail > div { gap: 8px; margin-top: 10px; }
+.charter-trip .customer-mail > div :is(button, a) { justify-content: center; min-height: 42px; }
+.charter-trip .customer-mail > div a { color: var(--deep-sea); }
+.charter-trip .customer-mail > div button:first-child:hover:not(:disabled) {
+  background: var(--deep-sea);
+  color: white;
+}
+.charter-trip .customer-mail > div button:disabled { opacity: .55; }
+.charter-trip .customer-mail > :is(input, span) { grid-column: 1 / -1; margin-top: 8px; }
 .charter-section { border-top: 1px solid var(--line); }
 .charter-workspace .charter-section summary {
-  padding: 16px 0;
+  padding: 15px 4px;
+  gap: 10px;
   color: var(--ink);
   font-size: 16px;
   font-weight: 600;
 }
 .charter-workspace .charter-section summary:hover { background: transparent; color: var(--sea); }
-.charter-section summary span { margin-left: auto; font-size: 15px; }
-.charter-section summary svg { margin-left: auto; color: var(--muted); }
-.charter-section summary span + svg { margin-left: 6px; }
-.charter-section[open] summary svg { transform: rotate(180deg); }
+.charter-section summary span { margin-left: auto; font-size: 15px; white-space: nowrap; }
+.charter-section summary svg:first-child { color: var(--sea); font-size: 18px; }
+.charter-section summary svg:last-child { margin-left: auto; color: var(--muted); }
+.charter-section summary span + svg:last-child { margin-left: 4px; }
+.charter-section[open] summary svg:last-child { transform: rotate(180deg); }
 .charter-section dl {
   display: grid;
   grid-template-columns: minmax(115px, 34%) minmax(0, 1fr);
@@ -87,9 +154,11 @@
 .charter-section dt { color: var(--muted); }
 .charter-section dd { margin: 0; white-space: pre-wrap; }
 .charter-section a { margin-bottom: 18px; }
-.charter-workspace .inbox-composer { margin-top: 12px; }
+.charter-workspace .inbox-composer { margin-top: 12px; border-color: var(--line); }
+.charter-workspace .inbox-composer label { color: var(--ink); font-weight: 600; }
+.charter-workspace .inbox-composer textarea { min-height: 48px; margin: 8px 0; }
 .charter-workspace .inbox-composer span, .charter-record-times { color: var(--muted); font-size: 13px; }
-.charter-record-times { margin-top: 18px; }
+.charter-record-times { margin-top: 16px; justify-content: space-between; }
 .charter-history { margin-top: 24px; }
 .charter-history h3 { margin-bottom: 8px; }
 .charter-history > p { color: var(--muted); font-size: 15px; }
@@ -106,14 +175,32 @@
 .charter-history .inbox-message + .inbox-message { border-top: 1px solid var(--line); }
 .charter-history .charter-actions { margin-top: 6px; }
 
+@container (min-width: 760px) {
+  .charter-trip .customer-mail { grid-template-columns: minmax(0, 1fr) auto; }
+  .charter-trip .customer-mail > div { grid-area: 1 / 2 / 3; margin: 0; }
+}
+@container (max-width: 680px) {
+  .charter-trip .charter-actions { grid-auto-flow: row; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .charter-trip .charter-actions > :last-child:nth-child(odd) { grid-column: 1 / -1; }
+}
+@container (max-width: 480px) {
+  .charter-trip-heading { grid-template-columns: 1fr auto; }
+  .charter-trip-heading .inbox-trip { grid-area: 2 / 1 / 3 / -1; padding: 0; border: none; }
+  .charter-dates div { padding: 0 12px; gap: 2px; }
+  .charter-dates strong { flex-basis: 100%; font-size: 15px; }
+  .charter-trip .charter-actions { grid-auto-rows: 1fr; }
+  .charter-trip .charter-actions :is(a, button) { gap: 4px; padding-inline: 4px; }
+  .charter-trip .customer-mail { padding: 14px; }
+  .charter-trip .customer-mail > div { display: grid; grid-template-columns: 1fr 1fr; }
+  .charter-trip .customer-mail > div button:first-child { grid-column: 1 / -1; }
+  .charter-trip .customer-mail > div :is(button, a) { justify-self: stretch; padding: 8px 4px; }
+  .charter-workspace .charter-section summary { font-size: 15px; gap: 8px; }
+}
 @media (max-width: 740px) {
   .charter-workspace .inbox-heading { flex-wrap: wrap; }
   .charter-workspace .inbox-heading .charter-inbox { font-size: 0; gap: 0; padding: 10px; }
   .charter-workspace .charter-inbox svg { font-size: 18px; }
   .charter-workspace .inbox-heading .charter-new { padding: 10px; }
-  .charter-dates { padding: 12px; gap: 8px; }
-  .charter-dates div + div { padding-left: 10px; }
-  .charter-dates strong { font-size: 15px; }
   .charter-section dl { font-size: 14px; gap: 9px; }
   .charter-workspace .charter-related { flex-wrap: wrap; }
   .charter-related > span:first-child { flex-basis: 100%; }
