@@ -94,8 +94,7 @@ export default function Lessons() {
             </div>
           </div>
           <p className="lesson-disclaimer">
-            All courses must be booked through an{' '}
-            <a href="https://americansailing.com/find-a-school/">ASA-affiliated sailing school</a>.
+            All courses must be booked through an ASA-affiliated sailing school.
             Brian can arrange the booking for you and teach the course. The school confirms your reservation.
           </p>
           <div className="course-catalog-grid" data-filtered={level !== 'All courses'}>

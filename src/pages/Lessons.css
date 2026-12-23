@@ -1,12 +1,6 @@
 .lessons-page { --hero-position: 50% 42%; }
 .lessons-page .aisle-picker { background: #e2edf4; }
 .lesson-disclaimer { margin-top: 1em; max-width: 90ch; }
-.lesson-disclaimer a {
-  color: var(--accent);
-  text-decoration: underline;
-  text-underline-offset: .18em;
-}
-.lesson-disclaimer a:hover { color: var(--ink); }
 .course-catalog-grid {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));

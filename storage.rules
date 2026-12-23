@@ -1,15 +1,19 @@
 rules_version = '2';
 service firebase.storage {
   match /b/{bucket}/o {
-    function isOperator() {
-      return request.auth != null
-        && firestore.exists(/databases/(default)/documents/operators/$(request.auth.uid));
+    // Photo access is limited to the two dashboard admins. Update this list
+    // separately when granting or revoking dashboard access (FIREBASE_SETUP.md).
+    function isPhotoAdmin() {
+      return request.auth != null && request.auth.uid in [
+        'GyLKfRgPGBSUTVDKDoJpgnC1T6m2',
+        'LCOsBniKVbV5ibQv0lqcpPCCmUC2'
+      ];
     }
 
     match /site-photos/{filename} {
       // Public pages use the download URL, not direct SDK reads or listings.
-      allow get, delete: if isOperator();
-      allow create: if isOperator()
+      allow get, delete: if isPhotoAdmin();
+      allow create: if isPhotoAdmin()
         && request.resource.size > 0
         && request.resource.size <= 10 * 1024 * 1024
         && request.resource.contentType.matches('image/(jpeg|png|webp|avif)')

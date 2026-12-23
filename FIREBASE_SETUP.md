@@ -104,13 +104,14 @@ Before the first direct upload:
    select **Get started**, choose the bucket region and start in **Production mode**.
    A bucket name in the web config alone does not provision the bucket. Verify that
    `VITE_FIREBASE_STORAGE_BUCKET` matches the created bucket name (without `gs://`).
-2. Confirm the uploader has an `operators/<Firebase Auth UID>` document in the
-   default Firestore database. This is the same operator membership used for
-   dashboard mail. Do not grant access to every signed-in account.
-3. Review `storage.rules` and publish it in the Storage **Rules** tab. Approve
-   the prompt to enable Storage rules to check Firestore membership. Subsequent
-   rules-only releases can use `npx -y firebase-tools@latest deploy --only storage --project smart-living-d5133`.
-   These rules allow operator uploads up to 10 MiB (JPEG, PNG, WebP or AVIF)
+2. Check that the two photo admins' Firebase Authentication UIDs match
+   `isPhotoAdmin()` in `storage.rules`. Storage checks these UIDs directly.
+   Adding or removing an `operators/<UID>` Firestore document does **not** change
+   photo access. When revoking access, remove the UID from `storage.rules` and
+   publish that change as well as revoking dashboard access.
+3. Review `storage.rules` and publish it in the Storage **Rules** tab or run
+   `npx -y firebase-tools@latest deploy --only storage --project smart-living-d5133`.
+   These rules allow photo admin uploads up to 10 MiB (JPEG, PNG, WebP or AVIF)
    under `site-photos/`, without listing or overwriting files.
 
 **Saved photos** does not place the photo on a page. These are website assets,
