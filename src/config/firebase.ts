@@ -24,7 +24,7 @@ export const db = getFirestore(app);
 
 // Initialize Analytics (only in browser environment)
 let analytics;
-if (typeof window !== 'undefined') {
+if (typeof window !== 'undefined' && !/^\/(charter-form|lesson-registration)\//.test(window.location.pathname)) {
   analytics = getAnalytics(app);
 }
 export { analytics };

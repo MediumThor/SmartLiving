@@ -1,0 +1,185 @@
+// Complete Smart Living rules. Keep legacyClient() on only while the live
+// guest page still uses Firestore directly. See CHARTER_SETUP.md for cutover.
+// operators/{Firebase UID}: console-managed membership; no client access.
+// Three inboxes/{auto ID}: contact strings, createdAt timestamp, status,
+// plus charter date/type/size, subject or lessonType. Only status is client-editable.
+// charterRegistrations/{auto ID}: guestEmail, lockedFields map, inquiryId,
+// createdAt, updatedAt, revision, private linkToken, status and guestData.
+// Legacy ID-only invitations can submit once. Token links use Functions only.
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Preserve the live site's unrelated content and media permissions.
+    match /blogPosts/{postId} {
+      allow read: if resource.data.published == true || request.auth != null;
+      allow write: if request.auth != null;
+    }
+    match /{album}/{itemId} {
+      function siteContent() {
+        return album in ['images', 'slideshowImages', 'pageContent', 'headshots', 'homeSlideshowImages'];
+      }
+      allow read: if siteContent();
+      allow write: if siteContent() && request.auth != null;
+    }
+    function legacyClient() {
+      return true;
+    }
+    // Preserve access for the two existing dashboard UIDs during migration,
+    // without allowing newly created Firebase accounts into the inbox.
+    function operator() {
+      return request.auth != null &&
+        ((legacyClient() && request.auth.uid in [
+          'GyLKfRgPGBSUTVDKDoJpgnC1T6m2', 'LCOsBniKVbV5ibQv0lqcpPCCmUC2'
+        ]) || exists(/databases/$(database)/documents/operators/$(request.auth.uid)));
+    }
+    function text(s, min, max) {
+      return s is string && s.size() >= min && s.size() <= max;
+    }
+    function validContact(d) {
+      return text(d.name, 1, 200) && text(d.email, 3, 254)
+        && d.email.matches('^[^@\\s,;<>]+@[^@\\s,<>;]+[.][^@\\s,<>;]+$')
+        && text(d.phone, 0, 60) && text(d.message, 0, 8000)
+        && d.createdAt is timestamp;
+    }
+    function newContact(d) {
+      return validContact(d) && d.createdAt == request.time && d.status == 'new';
+    }
+    function validStatusChange(allowed) {
+      return operator() && validContact(request.resource.data)
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status'])
+        && request.resource.data.status in allowed;
+    }
+    match /operators/{uid} {
+      allow read, write: if false;
+    }
+    match /charterInquiries/{id} {
+      allow create: if newContact(request.resource.data)
+        && request.resource.data.keys().hasOnly(['name','email','phone','message','createdAt','status','charterDate','charterType','partySize'])
+        && text(request.resource.data.get('charterType', ''), 0, 80)
+        && request.resource.data.charterDate.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
+        && request.resource.data.partySize is int && request.resource.data.partySize >= 1 && request.resource.data.partySize <= 14;
+      allow read, delete: if operator();
+      allow update: if validStatusChange(['contacted','attn']) && resource.data.status != 'completed';
+    }
+    match /contactMessages/{id} {
+      allow create: if newContact(request.resource.data)
+        && request.resource.data.keys().hasOnly(['name','email','phone','message','createdAt','status','subject'])
+        && text(request.resource.data.subject, 1, 200);
+      allow read, delete: if operator();
+      allow update: if validStatusChange(['read','attn']);
+    }
+    match /lessonInquiries/{id} {
+      allow create: if newContact(request.resource.data)
+        && request.resource.data.keys().hasOnly(['name','email','phone','message','createdAt','status','lessonType'])
+        && text(request.resource.data.lessonType, 1, 200);
+      allow read, delete: if operator();
+      allow update: if validStatusChange(['read','attn']);
+    }
+    match /charterRegistrations/{id} {
+      // The pre-Functions guest page uses an unguessable Firestore auto-ID
+      // as the invitation. Never expose a list, a draft, or a submitted form.
+      function legacyInvitation() {
+        return legacyClient() && id.matches('^[a-zA-Z0-9]{20}$')
+          && resource.data.status == 'sent'
+          && resource.data.get('guestData', {}) == {}
+          && !resource.data.keys().hasAny(['linkToken', 'revision'])
+          && resource.data.get('adminSummary', '') == '';
+      }
+      function validNameAt(names, i) {
+        return names.size() <= i || text(names[i], 1, 200);
+      }
+      function validRoster(names) {
+        return names is list && names.size() <= 13
+          && validNameAt(names, 0) && validNameAt(names, 1) && validNameAt(names, 2)
+          && validNameAt(names, 3) && validNameAt(names, 4) && validNameAt(names, 5)
+          && validNameAt(names, 6) && validNameAt(names, 7) && validNameAt(names, 8)
+          && validNameAt(names, 9) && validNameAt(names, 10) && validNameAt(names, 11)
+          && validNameAt(names, 12);
+      }
+      function validLegacyGuest(g) {
+        let locked = resource.data.lockedFields;
+        return g is map && g.keys().hasOnly([
+            'fullName','phone','email','address','allergies','medical','experience','nonSlip',
+            'emgName','emgPhone','emgRelation','agreePolicies','agreeWaiver','photoConsent',
+            'signature','notes','guests','charterType','charterStartDate','charterStartTime',
+            'charterEndDate','charterEndTime','location','partySize'
+          ])
+          && g.agreePolicies == true && g.agreeWaiver == true && g.photoConsent is bool
+          && g.get('nonSlip', false) is bool && text(g.fullName, 1, 200)
+          && text(g.email, 3, 254) && g.email == locked.get('email', g.email)
+          && text(g.phone, 1, 60) && text(g.address, 0, 500)
+          && text(g.emgName, 1, 200) && text(g.emgPhone, 1, 60) && text(g.emgRelation, 0, 200)
+          && text(g.experience, 1, 100) && text(g.allergies, 0, 4000) && text(g.medical, 0, 4000)
+          && text(g.notes, 0, 4000) && text(g.signature, 0, 200) && validRoster(g.guests)
+          && text(g.charterType, 1, 100) && text(g.location, 0, 500)
+          && g.partySize is int && g.partySize >= 1 && g.partySize <= 14
+          && text(g.charterStartDate, 1, 32) && text(g.charterEndDate, 1, 32)
+          && text(g.charterStartTime, 1, 16) && text(g.charterEndTime, 1, 16)
+          && g.charterStartTime == locked.get('charterStartTime', g.charterStartTime)
+          && g.charterEndTime == locked.get('charterEndTime', g.charterEndTime);
+      }
+      function legacySubmission(d) {
+        return legacyInvitation() && d.status == 'completed' && d.updatedAt == request.time
+          && d.diff(resource.data).affectedKeys().hasOnly(['guestData', 'status', 'updatedAt'])
+          && validLegacyGuest(d.guestData);
+      }
+      function legacyAgreement(d) {
+        return legacyClient() && !d.keys().hasAny(['revision','linkToken'])
+          && d.status in ['sent','draft'] && d.guestData == {} && d.updatedAt == request.time
+          && text(d.guestEmail, 0, 254) && d.lockedFields is map && d.lockedFields.size() <= 64
+          && d.createdAt is timestamp && (d.inquiryId == null || text(d.inquiryId, 1, 128));
+      }
+      function legacyEdit(d) {
+        let keys = d.diff(resource.data).affectedKeys();
+        return legacyClient() && resource.data.status in ['draft','sent']
+          && resource.data.get('guestData', {}) == {}
+          && !resource.data.keys().hasAny(['revision','linkToken'])
+          && ((legacyAgreement(d) && d.createdAt == resource.data.get('createdAt', request.time)
+             && keys.hasOnly(['guestEmail','lockedFields','inquiryId','createdAt','updatedAt','status','guestData']))
+            || (keys.hasOnly(['customerLink','customerLinkPath']) && d.status == 'sent'
+              && d.customerLinkPath == '/charter-form/' + id
+              && d.customerLink == 'https://www.briankendzor.com' + d.customerLinkPath));
+      }
+      function validAgreement(d) {
+        let fields = d.lockedFields;
+        return d.status in ['draft','sent'] && d.updatedAt == request.time
+          && d.revision is int && d.revision >= 1
+          && text(d.guestEmail, 0, 254) && fields is map && fields.size() <= 64
+          && fields.email == d.guestEmail
+          && fields.partySize is int && fields.partySize >= 1 && fields.partySize <= 14
+          && fields.addOns is map && fields.addOns.keys().hasOnly(['scuba','snorkeling','sup','starlink'])
+          && fields.totalAmount is number && fields.totalAmount >= 0 && fields.totalAmount < 100000000
+          && fields.depositDue is number && fields.depositDue >= 0
+          && (d.status == 'draft' || (text(d.guestEmail, 3, 254) && fields.depositDue <= fields.totalAmount
+            && fields.charterStartTime.matches('^([01][0-9]|2[0-3]):[0-5][0-9]$')
+            && fields.charterEndTime.matches('^([01][0-9]|2[0-3]):[0-5][0-9]$')));
+      }
+      function validSummary(d) {
+        return d.diff(resource.data).affectedKeys().hasOnly(['adminSummary','updatedAt'])
+          && text(d.adminSummary, 0, 20000) && d.updatedAt == request.time;
+      }
+      function validEdit(d) {
+        return resource.data.status in ['draft','sent'] && resource.data.get('guestData', {}).size() == 0
+          && d.diff(resource.data).affectedKeys().hasOnly(['lockedFields','guestEmail','updatedAt','revision','linkToken','status','emailedAt'])
+          && d.revision == resource.data.get('revision', 0) + 1 && validAgreement(d)
+          && (d.status == 'sent' || resource.data.status == 'draft')
+          && (d.status == 'draft' || text(d.get('linkToken', ''), 36, 36)
+            || (resource.data.status == 'sent' && !('linkToken' in resource.data) && d.guestEmail == resource.data.guestEmail));
+      }
+      allow read, delete: if operator();
+      allow get: if legacyInvitation();
+      allow update: if legacySubmission(request.resource.data);
+      allow create: if operator() && legacyAgreement(request.resource.data)
+        && request.resource.data.createdAt == request.time
+        && request.resource.data.keys().hasOnly(['guestEmail','lockedFields','inquiryId','createdAt','updatedAt','status','guestData']);
+      allow update: if operator() && legacyEdit(request.resource.data);
+      allow create: if operator() && validAgreement(request.resource.data)
+        && request.resource.data.keys().hasOnly(['guestEmail','lockedFields','status','revision','createdAt','updatedAt','guestData','inquiryId','linkToken','emailedAt'])
+        && request.resource.data.createdAt == request.time && request.resource.data.revision == 1
+        && request.resource.data.guestData == {}
+        && (request.resource.data.inquiryId == null || request.resource.data.inquiryId.matches('^[a-zA-Z0-9_-]{1,128}$'))
+        && (request.resource.data.status == 'draft' || text(request.resource.data.linkToken, 36, 36));
+      allow update: if operator() && (validSummary(request.resource.data) || validEdit(request.resource.data));
+    }
+  }
+}

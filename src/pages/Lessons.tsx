@@ -1,325 +1,152 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
+import { Link } from 'react-router-dom';
+import { LuAnchor, LuArrowRight, LuCompass, LuMap, LuMoon, LuSailboat, LuWaves } from 'react-icons/lu';
+import { TopicDetails, TopicHero } from '../components/TopicPage';
 import LessonInquiryModal from '../components/LessonInquiryModal';
-import './Page.css';
+import courses from '../../functions/courses.json';
+import './Lessons.css';
 
-const Lessons = () => {
-  const [modalOpen, setModalOpen] = useState(false);
-  const [selectedLesson, setSelectedLesson] = useState('');
-
-  useEffect(() => {
-    const handleScroll = () => {
-      const scrolled = window.pageYOffset;
-      const parallaxElements = document.querySelectorAll('.parallax');
-      parallaxElements.forEach((element) => {
-        const speed = element.getAttribute('data-speed') || '0.5';
-        const yPos = -(scrolled * parseFloat(speed));
-        (element as HTMLElement).style.transform = `translateY(${yPos}px)`;
-      });
-    };
-
-    window.addEventListener('scroll', handleScroll);
-    return () => window.removeEventListener('scroll', handleScroll);
-  }, []);
-
-  const handleInquire = (lessonType: string) => {
-    setSelectedLesson(lessonType);
-    setModalOpen(true);
-  };
-
-  const handleCloseModal = () => {
-    setModalOpen(false);
-    setSelectedLesson('');
-  };
-
-  return (
-    <div className="page-container">
-      <section className="parallax-hero">
-        <div 
-          className="parallax-hero-image parallax" 
-          data-speed="0.4"
-          style={{
-            backgroundImage: 'url(https://i.imgur.com/zcrHAkd.jpeg)'
-          }}
-        >
-          <div className="parallax-overlay">
-            <h1>Sailing Lessons</h1>
-          </div>
-        </div>
-      </section>
-
-      <div className="page-content">
-        <div className="content-section">
-          <p className="lead">
-            Learn to sail with personalized instruction tailored to your experience level. 
-            Whether you're a complete beginner or looking to refine your skills, I offer 
-            hands-on lessons that build confidence and competence on the water.
-          </p>
-        </div>
-
-        <div className="content-section">
-          <h2>Course Catalog</h2>
-          <div className="course-catalog-grid">
-            <div className="course-card">
-              <div className="course-header">
-                <h3>101 Basic Keelboat</h3>
-              </div>
-              <div className="course-content">
-                <div className="course-section">
-                  <h4>Course Overview</h4>
-                  <p>Basic sailing terminology, vessel parts, functions & seamanship.</p>
-                </div>
-                <div className="course-section">
-                  <h4>Prerequisites</h4>
-                  <p>None</p>
-                </div>
-                <div className="course-section">
-                  <h4>Course Details</h4>
-                  <p><strong>Duration:</strong> 2 days</p>
-                  <p><strong>Fleet:</strong> 28'-31' Sloop</p>
-                  <p><strong>Group Size:</strong> 3-5 People</p>
-                </div>
-                <div className="course-section">
-                  <h4>Success Metrics</h4>
-                  <p>• Pass rate</p>
-                  <p>• Student testimonials</p>
-                  <p>• Safety record</p>
-                </div>
-                <div className="course-section">
-                  <h4>Pricing & Scheduling</h4>
-                  <p><strong>$375</strong></p>
-                  <p>• Weekends available</p>
-                  <p>• ASA Book & Fees Included</p>
-                </div>
-              </div>
-              <div className="course-card-button">
-                <button
-                  onClick={() => handleInquire('101 Basic Keelboat')}
-                  className="course-inquire-button"
-                >
-                  Inquire About This Course
-                </button>
-              </div>
-            </div>
-
-            <div className="course-card">
-              <div className="course-header">
-                <h3>103/104 Coastal Bareboat Cruising</h3>
-              </div>
-              <div className="course-content">
-                <div className="course-section">
-                  <h4>Course Overview</h4>
-                  <p>Boat systems, docking, anchoring, weather interpretations. Basic navigation, safety & seamanship.</p>
-                </div>
-                <div className="course-section">
-                  <h4>Prerequisites</h4>
-                  <p>101</p>
-                </div>
-                <div className="course-section">
-                  <h4>Course Details</h4>
-                  <p><strong>Duration:</strong> 3 days</p>
-                  <p><strong>Fleet:</strong> 35-45' Sloop</p>
-                  <p><strong>Group Size:</strong> 3-5 People</p>
-                </div>
-                <div className="course-section">
-                  <h4>Success Metrics</h4>
-                  <p>• Pass rate</p>
-                  <p>• Student testimonials</p>
-                  <p>• Safety record</p>
-                </div>
-                <div className="course-section">
-                  <h4>Pricing & Scheduling</h4>
-                  <p><strong>$875</strong></p>
-                  <p>• Weekends available</p>
-                  <p>• ASA Book & Fees Included</p>
-                </div>
-              </div>
-              <div className="course-card-button">
-                <button
-                  onClick={() => handleInquire('103/104 Coastal Bareboat Cruising')}
-                  className="course-inquire-button"
-                >
-                  Inquire About This Course
-                </button>
-              </div>
-            </div>
-
-            <div className="course-card">
-              <div className="course-header">
-                <h3>118 Docking Endorsement</h3>
-              </div>
-              <div className="course-content">
-                <div className="course-section">
-                  <h4>Course Overview</h4>
-                  <p>Basic auxiliary-power theory, engine & steering controls. Dock line use. Crew communication.</p>
-                </div>
-                <div className="course-section">
-                  <h4>Prerequisites</h4>
-                  <p>None</p>
-                </div>
-                <div className="course-section">
-                  <h4>Course Details</h4>
-                  <p><strong>Duration:</strong> 2 days</p>
-                  <p><strong>Fleet:</strong> 30'-40' Sloop</p>
-                  <p><strong>Group Size:</strong> 3-5 People</p>
-                </div>
-                <div className="course-section">
-                  <h4>Success Metrics</h4>
-                  <p>• Pass rate</p>
-                  <p>• Student testimonials</p>
-                  <p>• Safety record</p>
-                </div>
-                <div className="course-section">
-                  <h4>Pricing & Scheduling</h4>
-                  <p><strong>$375</strong></p>
-                  <p>• Weekends available</p>
-                  <p>• ASA Book & Fees Included</p>
-                </div>
-              </div>
-              <div className="course-card-button">
-                <button
-                  onClick={() => handleInquire('118 Docking Endorsement')}
-                  className="course-inquire-button"
-                >
-                  Inquire About This Course
-                </button>
-              </div>
-            </div>
-
-            <div className="course-card">
-              <div className="course-header">
-                <h3>114 Cruising Catamaran</h3>
-              </div>
-              <div className="course-content">
-                <div className="course-section">
-                  <h4>Course Overview</h4>
-                  <p>Catamaran structure, components and features, performance under sails and power.</p>
-                </div>
-                <div className="course-section">
-                  <h4>Prerequisites</h4>
-                  <p>101, 103, 104</p>
-                </div>
-                <div className="course-section">
-                  <h4>Course Details</h4>
-                  <p><strong>Duration:</strong> 2 days</p>
-                  <p><strong>Fleet:</strong> 35'-45' Catamaran</p>
-                  <p><strong>Group Size:</strong> 3-5 People</p>
-                </div>
-                <div className="course-section">
-                  <h4>Success Metrics</h4>
-                  <p>• Pass rate</p>
-                  <p>• Student testimonials</p>
-                  <p>• Safety record</p>
-                </div>
-                <div className="course-section">
-                  <h4>Pricing & Scheduling</h4>
-                  <p><strong>$815</strong></p>
-                  <p>• Weekends available</p>
-                  <p>• ASA Book & Fees Included</p>
-                </div>
-              </div>
-              <div className="course-card-button">
-                <button
-                  onClick={() => handleInquire('114 Cruising Catamaran')}
-                  className="course-inquire-button"
-                >
-                  Inquire About This Course
-                </button>
-              </div>
-            </div>
-
-            <div className="course-card">
-              <div className="course-header">
-                <h3>105 Coastal Navigation</h3>
-              </div>
-              <div className="course-content">
-                <div className="course-section">
-                  <h4>Course Overview</h4>
-                  <p>Navigational Theory & Practices</p>
-                </div>
-                <div className="course-section">
-                  <h4>Prerequisites</h4>
-                  <p>101/103/104</p>
-                </div>
-                <div className="course-section">
-                  <h4>Course Details</h4>
-                  <p><strong>Duration:</strong> ONLINE CLASS*</p>
-                  <p>*Private classes available upon request.</p>
-                </div>
-                <div className="course-section">
-                  <h4>Success Metrics</h4>
-                  <p>• Pass rate</p>
-                  <p>• Student testimonials</p>
-                  <p>• Safety record</p>
-                </div>
-                <div className="course-section">
-                  <h4>Pricing & Scheduling</h4>
-                  <p><strong>$450</strong></p>
-                  <p>• Online</p>
-                  <p>• * Call for private scheduling</p>
-                </div>
-              </div>
-              <div className="course-card-button">
-                <button
-                  onClick={() => handleInquire('105 Coastal Navigation')}
-                  className="course-inquire-button"
-                >
-                  Inquire About This Course
-                </button>
-              </div>
-            </div>
-
-            <div className="course-card">
-              <div className="course-header">
-                <h3>106 Advanced Cruising & Seamanship</h3>
-              </div>
-              <div className="course-content">
-                <div className="course-section">
-                  <h4>Course Overview</h4>
-                  <p>Advanced cruising & overnight navigation & sailing.</p>
-                </div>
-                <div className="course-section">
-                  <h4>Prerequisites</h4>
-                  <p>101/103/104/105</p>
-                </div>
-                <div className="course-section">
-                  <h4>Course Details</h4>
-                  <p><strong>Duration:</strong> 3 days</p>
-                  <p><strong>Fleet:</strong> 35'-45' Sloop</p>
-                  <p><strong>Group Size:</strong> 3-5 People</p>
-                </div>
-                <div className="course-section">
-                  <h4>Success Metrics</h4>
-                  <p>• Pass rate</p>
-                  <p>• Student testimonials</p>
-                  <p>• Safety record</p>
-                </div>
-                <div className="course-section">
-                  <h4>Pricing & Scheduling</h4>
-                  <p><strong>$950</strong></p>
-                  <p>• Weekends available</p>
-                  <p>• ASA Book & Fees Included</p>
-                </div>
-              </div>
-              <div className="course-card-button">
-                <button
-                  onClick={() => handleInquire('106 Advanced Cruising & Seamanship')}
-                  className="course-inquire-button"
-                >
-                  Inquire About This Course
-                </button>
-              </div>
-            </div>
-          </div>
-        </div>
-      </div>
-      <LessonInquiryModal
-        isOpen={modalOpen}
-        onClose={handleCloseModal}
-        lessonType={selectedLesson}
-      />
-    </div>
-  );
+const details: Record<string, {
+  Icon: typeof LuSailboat;
+  description: string;
+  prerequisites: string;
+  boat?: string;
+}> = {
+  '101': {
+    Icon: LuSailboat,
+    description: 'Get to know the parts of a sailboat, learn the language of sailing and practice steering and trimming the sails.',
+    prerequisites: '',
+    boat: '28–31 ft sloop',
+  },
+  '103/104': {
+    Icon: LuCompass,
+    description: 'Plan a coastal cruise, read the weather and practice docking, anchoring and managing onboard systems.',
+    prerequisites: '101',
+    boat: '35–45 ft sloop',
+  },
+  '118': {
+    Icon: LuAnchor,
+    description: 'Bring a boat alongside the dock under power. Practice steering, handling lines and giving clear directions to your crew.',
+    prerequisites: '',
+    boat: '30–40 ft sloop',
+  },
+  '114': {
+    Icon: LuWaves,
+    description: 'Learn how two hulls change the way a boat handles. Practice maneuvering a cruising catamaran under sail and power.',
+    prerequisites: '101, 103, 104',
+    boat: '35–45 ft catamaran',
+  },
+  '105': {
+    Icon: LuMap,
+    description: 'Learn to read a nautical chart, plot a course and track your position along the coast.',
+    prerequisites: '101, 103, 104',
+  },
+  '106': {
+    Icon: LuMoon,
+    description: 'Take your cruising skills beyond daylight hours. Practice overnight sailing, navigation and advanced seamanship.',
+    prerequisites: '101, 103, 104, 105',
+    boat: '35–45 ft sloop',
+  },
 };
 
-export default Lessons;
+const catalog = courses.map(course => {
+  const [code, ...title] = course.name.split(' ');
+  return { ...course, code, title: title.join(' '), ...details[code] };
+});
 
+const levels = ['All courses', 'Beginner', 'Experienced'] as const;
+
+const guidance = [
+  {
+    title: 'I’ve never sailed. Where should I start?',
+    text: 'Start with Basic Keelboat (ASA 101) to learn how a sailboat works and take the helm. If you just want to practice getting in and out of a slip, Docking Endorsement (ASA 118) also has no prerequisites.',
+  },
+  {
+    title: 'I want to skipper a charter. What comes next?',
+    text: 'After ASA 101, Coastal Bareboat Cruising (ASA 103/104) covers the skills you’ll use on a coastal trip. If you plan to sail a catamaran, follow it with Cruising Catamaran (ASA 114).',
+  },
+  {
+    title: 'Can I study navigation from home?',
+    text: 'Yes. Coastal Navigation (ASA 105) is online. Once you have ASA 101, 103, 104 and 105, you can put those skills to work on an overnight sail in Advanced Cruising & Seamanship (ASA 106).',
+  },
+];
+
+export default function Lessons() {
+  const [level, setLevel] = useState<typeof levels[number]>('All courses');
+  const [selectedLesson, setSelectedLesson] = useState('');
+  const visibleCourses = catalog.filter(course =>
+    level === 'All courses' || level === (course.prerequisites ? 'Experienced' : 'Beginner')
+  );
+
+  return (
+    <div className="page-container topic-page lessons-page">
+      <TopicHero
+        image="/sailing-crew.jpg"
+        title={<>Sailing lessons <em>for every level.</em></>}
+        intro="From your first turn at the helm to an overnight passage, I’ll help you practice the skills you need for your next sail."
+        explore={{ href: '#courses', label: 'View courses' }}
+        contact={{ href: '#course-guide', label: 'Help me choose' }}
+      />
+      <div className="topic-body">
+        <section id="courses" aria-labelledby="courses-title">
+          <div className="aisle-heading">
+            <h2 id="courses-title">Sailing <em>courses</em></h2>
+            <div className="aisle-picker" role="group" aria-label="Filter by experience">
+              {levels.map(option => (
+                <button key={option} type="button" aria-pressed={level === option}
+                  onClick={() => setLevel(option)}>
+                  {option}
+                </button>
+              ))}
+            </div>
+          </div>
+          <p className="lesson-formats">
+            On the water, you’ll learn in groups of three to five with an ASA-certified instructor.
+            Weekend dates are available, and the ASA book and fees are included.
+          </p>
+          <div className="course-catalog-grid" data-filtered={level !== 'All courses'}>
+            {visibleCourses.map(({ code, name, title, Icon, description, price, days, prerequisites, boat }) => (
+              <article className="course-card" key={code}>
+                <div className="lesson-rate">
+                  <span><Icon aria-hidden="true" /> ASA {code}</span>
+                  <strong>${price}</strong>
+                </div>
+                <h3>{title}</h3>
+                <p>{description}</p>
+                <dl>
+                  <div>
+                    <dt>Format</dt>
+                    <dd>{boat ? `${days} days · ${boat}` : 'Online'}</dd>
+                  </div>
+                  {!boat && <div><dt>Private class</dt><dd>Call to schedule</dd></div>}
+                  <div>
+                    <dt>Prerequisites</dt>
+                    <dd>{prerequisites ? `ASA ${prerequisites}` : 'None'}</dd>
+                  </div>
+                </dl>
+                <button type="button" className="action" aria-label={`Ask about ${name}`}
+                  onClick={() => setSelectedLesson(name)}>
+                  Ask about this course <LuArrowRight aria-hidden="true" />
+                </button>
+              </article>
+            ))}
+          </div>
+        </section>
+        <section id="course-guide" className="topic-guide" aria-labelledby="course-guide-title">
+          <div>
+            <h2 id="course-guide-title">Where to <em>start</em></h2>
+            <p>Tell me what you’ve sailed before and what you’d like to do next. I’ll help you choose a course.</p>
+            <div className="topic-links">
+              <Link to="/connect?topic=lessons">Ask Brian <LuArrowRight aria-hidden="true" /></Link>
+              <Link to="/charters">Explore charters <LuArrowRight aria-hidden="true" /></Link>
+            </div>
+          </div>
+          <TopicDetails items={guidance} />
+        </section>
+      </div>
+      {selectedLesson && (
+        <LessonInquiryModal lessonType={selectedLesson} onClose={() => setSelectedLesson('')} />
+      )}
+    </div>
+  );
+}

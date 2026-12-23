@@ -20,79 +20,7 @@
 
 ## Step 4: Set Up Security Rules
 
-Go to **Firestore Database** > **Rules** and paste the following rules:
-
-```javascript
-rules_version = '2';
-service cloud.firestore {
-  match /databases/{database}/documents {
-    // Blog posts - public read for published, admin write
-    match /blogPosts/{postId} {
-      allow read: if resource.data.published == true || request.auth != null;
-      allow write: if request.auth != null;
-    }
-    
-    // Images - public read, admin write
-    match /images/{imageId} {
-      allow read: if true;
-      allow write: if request.auth != null;
-    }
-    
-    // Page content - public read, admin write
-    match /pageContent/{pageId} {
-      allow read: if true;
-      allow write: if request.auth != null;
-    }
-    
-    // Charter inquiries - public create, admin read/write
-    match /charterInquiries/{inquiryId} {
-      allow create: if true;
-      allow read, write: if request.auth != null;
-    }
-    
-    // Charter registrations - public read/write for guestData, admin full access
-    match /charterRegistrations/{registrationId} {
-      allow read: if true; // Anyone can read (needed for customer form)
-      allow create: if request.auth != null; // Only admin can create
-      allow update: if request.auth != null || 
-                     (request.resource.data.diff(resource.data).affectedKeys().hasOnly(['guestData', 'status', 'updatedAt'])); // Customer can only update guestData
-      allow delete: if request.auth != null;
-    }
-    
-    // Contact messages - public create, admin read/write
-    match /contactMessages/{messageId} {
-      allow create: if true;
-      allow read, write: if request.auth != null;
-    }
-    
-    // Lesson inquiries - public create, admin read/write
-    match /lessonInquiries/{inquiryId} {
-      allow create: if true;
-      allow read, write: if request.auth != null;
-    }
-    
-    // Slideshow images - public read, admin write
-    match /slideshowImages/{imageId} {
-      allow read: if true;
-      allow write: if request.auth != null;
-    }
-    
-    // Home slideshow images - public read, admin write
-    match /homeSlideshowImages/{imageId} {
-      allow read: if true;
-      allow write: if request.auth != null;
-    }
-    
-    // Headshots - public read, admin write
-    match /headshots/{headshotId} {
-      allow read: if true;
-      allow write: if request.auth != null;
-    }
-  }
-}
-```
-
-**Note:** Firestore uses a rules language (not JSON). The format above is the correct syntax for Firestore security rules. If you're using Realtime Database instead, that uses JSON format, but this project uses Firestore.
+The full ruleset is in [charter-access.rules](charter-access.rules), configured in `firebase.json`. See [the rollout guide](CHARTER_SETUP.md) for the operator allowlist, local tests and legacy guest-link cutover. Do not restore the former blanket registration permissions or copy the production UID allowlist into a different project.
 
 ## Step 5: Get Configuration
 
@@ -151,11 +79,35 @@ npm install
 
 ## Access Admin Panel
 
-1. Navigate to `/admin/login`
+1. Navigate to `/admin`
 2. Sign in with your admin credentials
-3. Access the dashboard with tabs for:
-   - Blog Posts management
-   - Image Library
-   - Page Content editing
-   - Charter Management (inquiries and registration forms)
+3. Use **Photos** to add, replace or remove a photo, or select Blog posts, Charters, Lessons or Contact messages.
+
+### Photo uploads
+
+Choose a photo up to 50 MB, then select **Crop photo** to adjust the framing.
+**Apply crop** updates the preview only. **Use original** restores the full frame
+until you save. The browser converts uploads (including HEIC/HEIF and TIFF) to
+still images up to 3200 pixels on the longest side and 10 MiB for storage.
+For camera RAW files, export a JPEG first.
+
+**Image link** and **Use existing** keep the original URL. Each placement saves
+its own optional `crop` map (percentage selection, shape and aspect ratio) in
+Firestore. Reopen the photo to adjust the crop or choose **Use original** and
+save to clear it. No Storage upload is needed. The source must stay publicly
+accessible, and copying its link shares the full image, not just the visible area.
+
+For local files, cropping happens before upload. Only the selected area is sent.
+For direct uploads, enable Cloud Storage in the same Firebase project and check that
+`VITE_FIREBASE_STORAGE_BUCKET` points to that bucket. Allow only authorized operators
+to create, read and delete objects under `site-photos/`. Enforce a 10 MiB maximum
+and JPEG, PNG, WebP or AVIF content types on create in the bucket's Storage rules.
+Use an operator UID allowlist or admin claim, not just a signed-in check. Do not
+grant public write access. The app uses unique filenames and does not overwrite files.
+
+**Saved photos** does not place the photo on a page. These are website assets,
+not private storage: anyone with the download link can view them. To check setup,
+upload a test image to Saved photos and verify its preview and copied link.
+Removing or replacing a placement deliberately keeps the original file so other
+slideshows and blog posts using the link continue working.
 

@@ -1,30 +1,25 @@
-import { useState } from 'react';
-import type { FormEvent } from 'react';
+import { useId, useState } from 'react';
+import type { FormEvent, ReactNode } from 'react';
 import { collection, addDoc, serverTimestamp } from 'firebase/firestore';
+import { getFunctions, httpsCallable } from 'firebase/functions';
 import { db } from '../config/firebase';
 import './ContactForm.css';
 
-interface FormData {
-  name: string;
-  email: string;
-  phone: string;
-  subject: string;
-  message: string;
-}
+const empty = {
+  name: '', email: '', phone: '', message: '', vessel: '', pickup: '', destination: '', startDate: '', endDate: '',
+};
 
-const ContactForm = () => {
-  const [formData, setFormData] = useState<FormData>({
-    name: '',
-    email: '',
-    phone: '',
-    subject: 'General Question',
-    message: '',
-  });
+const ContactForm = ({ subject = 'General Question', children }: { subject?: string; children?: ReactNode }) => {
+  const id = useId();
+  const [formData, setFormData] = useState({ ...empty, subject });
+  const delivery = formData.subject === 'Boat Deliveries';
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [submitStatus, setSubmitStatus] = useState<'idle' | 'success' | 'error'>('idle');
 
   const handleChange = (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>) => {
     const { name, value } = e.target;
+    setSubmitStatus('idle');
+    e.target.setCustomValidity(e.target.required && value && !value.trim() ? 'Please enter more than spaces.' : '');
     setFormData((prev) => ({
       ...prev,
       [name]: value,
@@ -37,18 +32,22 @@ const ContactForm = () => {
     setSubmitStatus('idle');
 
     try {
-      await addDoc(collection(db, 'contactMessages'), {
-        name: formData.name.trim(),
-        email: formData.email.trim(),
-        phone: formData.phone.trim(),
-        subject: formData.subject,
-        message: formData.message.trim(),
-        status: 'new',
-        createdAt: serverTimestamp(),
-      });
+      if (delivery) {
+        await httpsCallable(getFunctions(), 'submitDeliveryInquiry')(formData);
+      } else {
+        await addDoc(collection(db, 'contactMessages'), {
+          name: formData.name.trim(),
+          email: formData.email.trim(),
+          phone: formData.phone.trim(),
+          subject: formData.subject,
+          message: formData.message.trim(),
+          status: 'new',
+          createdAt: serverTimestamp(),
+        });
+      }
 
       setSubmitStatus('success');
-      setFormData({ name: '', email: '', phone: '', subject: 'General Question', message: '' });
+      setFormData({ ...empty, subject: delivery ? formData.subject : subject });
     } catch (error) {
       console.error('Error submitting form:', error);
       setSubmitStatus('error');
@@ -60,16 +59,18 @@ const ContactForm = () => {
   return (
     <div className="contact-form-container">
       <p className="form-description">
-        I am excited to connect with you. Fill out the contact form and I'll reach out as soon as I can.
+        {delivery ? 'Request a delivery quote. Leave dates blank if you’re flexible.'
+          : 'Send me a message and I’ll get back to you as soon as I can.'}
       </p>
       
-      <form onSubmit={handleSubmit} className="contact-form">
+      <form onSubmit={handleSubmit} className="contact-form public-form">
         <div className="form-group">
-          <label htmlFor="name">Name *</label>
+          <label htmlFor={`${id}-name`}>Name *</label>
           <input
             type="text"
-            id="name"
+            id={`${id}-name`}
             name="name"
+            maxLength={200}
             value={formData.name}
             onChange={handleChange}
             required
@@ -78,11 +79,13 @@ const ContactForm = () => {
         </div>
 
         <div className="form-group">
-          <label htmlFor="email">Email *</label>
+          <label htmlFor={`${id}-email`}>Email *</label>
           <input
             type="email"
-            id="email"
+            id={`${id}-email`}
             name="email"
+            maxLength={254}
+            pattern="[^@\s,;<>]+@[^@\s,;<>]+\.[^@\s,;<>]+"
             value={formData.email}
             onChange={handleChange}
             required
@@ -91,21 +94,22 @@ const ContactForm = () => {
         </div>
 
         <div className="form-group">
-          <label htmlFor="phone">Phone</label>
+          <label htmlFor={`${id}-phone`}>Phone</label>
           <input
             type="tel"
-            id="phone"
+            id={`${id}-phone`}
             name="phone"
+            maxLength={60}
             value={formData.phone}
             onChange={handleChange}
-            placeholder="(414) 522-1918"
+            placeholder="Optional"
           />
         </div>
 
-        <div className="form-group">
-          <label htmlFor="subject">Subject *</label>
+        {subject !== 'Boat Deliveries' && <div className="form-group">
+          <label htmlFor={`${id}-subject`}>Subject *</label>
           <select
-            id="subject"
+            id={`${id}-subject`}
             name="subject"
             value={formData.subject}
             onChange={handleChange}
@@ -121,36 +125,68 @@ const ContactForm = () => {
             <option value="Speaking / Workshops">Speaking / Workshops</option>
             <option value="Other">Other</option>
           </select>
-        </div>
+        </div>}
 
-        <div className="form-group">
-          <label htmlFor="message">Message *</label>
+        {delivery && <>
+          <div className={`form-group${subject === 'Boat Deliveries' ? '' : ' full-row'}`}>
+            <label htmlFor={`${id}-vessel`}>Boat *</label>
+            <input id={`${id}-vessel`} name="vessel" required maxLength={200} placeholder="Make, model, length"
+              value={formData.vessel} onChange={handleChange} />
+          </div>
+          <div className="form-group">
+            <label htmlFor={`${id}-pickup`}>Pickup port *</label>
+            <input id={`${id}-pickup`} name="pickup" required maxLength={200} placeholder="Port or marina"
+              value={formData.pickup} onChange={handleChange} />
+          </div>
+          <div className="form-group">
+            <label htmlFor={`${id}-destination`}>Destination *</label>
+            <input id={`${id}-destination`} name="destination" required maxLength={200} placeholder="Port or marina"
+              value={formData.destination} onChange={handleChange} />
+          </div>
+          <div className="form-group">
+            <label htmlFor={`${id}-start`}>Ready for pickup</label>
+            <input type="date" id={`${id}-start`} name="startDate" value={formData.startDate} onChange={handleChange} />
+          </div>
+          <div className="form-group">
+            <label htmlFor={`${id}-end`}>Arrive by</label>
+            <input type="date" id={`${id}-end`} name="endDate" min={formData.startDate}
+              value={formData.endDate} onChange={handleChange} />
+          </div>
+        </>}
+
+        <div className="form-group full-row">
+          <label htmlFor={`${id}-message`}>{delivery ? 'Additional details' : 'Message *'}</label>
           <textarea
-            id="message"
+            id={`${id}-message`}
             name="message"
             value={formData.message}
             onChange={handleChange}
-            required
-            rows={5}
-            placeholder="Your message..."
+            required={!delivery}
+            maxLength={delivery ? 6000 : 8000}
+            rows={delivery ? 3 : 5}
+            placeholder={delivery ? 'Boat condition, equipment or timing preferences' : 'Your message...'}
           />
         </div>
 
         {submitStatus === 'success' && (
-          <div className="form-message success">
-            Thanks for submitting! I'll get back to you soon.
+          <div role="status" className="form-message success">
+            {delivery ? 'Inquiry sent. I’ll follow up about availability and pricing. Your dates aren’t booked yet.'
+              : "Thanks for submitting! I'll get back to you soon."}
           </div>
         )}
 
         {submitStatus === 'error' && (
-          <div className="form-message error">
-            There was an error submitting your form. Please try again or contact me directly.
+          <div role="alert" className="form-message error">
+            Your message didn’t go through. Try again or <a href="mailto:healthywealthyandwise@briankendzor.com">email me directly</a>.
           </div>
         )}
 
-        <button type="submit" className="submit-button" disabled={isSubmitting}>
-          {isSubmitting ? 'Submitting...' : 'Submit'}
-        </button>
+        <div className="contact-actions full-row">
+          <button type="submit" className="action" disabled={isSubmitting}>
+            {isSubmitting ? 'Sending…' : delivery ? 'Request a delivery quote' : 'Send message'}
+          </button>
+          {children}
+        </div>
       </form>
     </div>
   );

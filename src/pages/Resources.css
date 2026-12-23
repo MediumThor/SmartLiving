@@ -1,0 +1,70 @@
+.resources-page {
+  --hero-position: 78% 51%;
+  --banner: url('/welcome.avif');
+}
+.resource-directory {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--gap);
+  margin-top: clamp(24px, 2.3vw, 48px);
+}
+.resource-group {
+  --pad: clamp(22px, 2vw, 44px);
+  background: white;
+  border-radius: var(--radius);
+  overflow: hidden;
+  box-shadow: var(--shadow);
+}
+.resource-group h3 {
+  display: flex;
+  align-items: end;
+  position: relative;
+  isolation: isolate;
+  min-height: clamp(170px, 14vw, 320px);
+  margin: 0;
+  padding: var(--pad);
+  background: var(--ink);
+  color: white;
+  font-size: clamp(1.55rem, 1.9vw, 2.6rem);
+}
+.resource-group img, .resource-group h3::after {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.resource-group h3::after {
+  content: '';
+  background: linear-gradient(transparent 15%, #061e37eb);
+}
+.resource-group ul { padding: .45em var(--pad); list-style: none; }
+.resource-group li + li { border-top: 1px solid #dee8ef; }
+.resource-group a {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  min-height: 52px;
+  padding-block: .95em;
+  line-height: 1.4;
+  color: var(--ink);
+}
+.resource-group a svg { flex: none; color: var(--accent); transition: transform .2s; }
+.resource-group a:hover { color: var(--accent); }
+.resource-group a:hover svg { transform: translateX(3px); }
+.resources-page .topic-banner {
+  background-image: linear-gradient(100deg, #0a243eee, #0a243e88), var(--banner);
+}
+.resources-page .topic-banner .hero-actions { flex-direction: column; }
+@media (max-width: 959px) {
+  .resource-directory { grid-template-columns: minmax(0, 1fr); }
+  .resource-group { display: grid; grid-template-columns: 38% 1fr; }
+  .resources-page .topic-banner .hero-actions { flex-direction: row; flex-wrap: wrap; }
+}
+@media (max-width: 620px) {
+  .resource-group { display: block; }
+  .resource-group h3 { min-height: 145px; }
+  .resources-page .topic-banner .hero-actions { flex-direction: column; width: 100%; }
+}

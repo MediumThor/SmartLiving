@@ -1,55 +1,42 @@
-import { useEffect } from 'react';
+import { LuCalendarDays, LuMapPin, LuShipWheel } from 'react-icons/lu';
+import { TopicHero } from '../components/TopicPage';
 import ContactForm from '../components/ContactForm';
-import './Page.css';
+import './Sailing.css';
 
-const Deliveries = () => {
-  useEffect(() => {
-    const handleScroll = () => {
-      const scrolled = window.pageYOffset;
-      const parallaxElements = document.querySelectorAll('.parallax');
-      parallaxElements.forEach((element) => {
-        const speed = element.getAttribute('data-speed') || '0.5';
-        const yPos = -(scrolled * parseFloat(speed));
-        (element as HTMLElement).style.transform = `translateY(${yPos}px)`;
-      });
-    };
-
-    window.addEventListener('scroll', handleScroll);
-    return () => window.removeEventListener('scroll', handleScroll);
-  }, []);
-
-  return (
-    <div className="page-container">
-      <section className="parallax-hero">
-        <div 
-          className="parallax-hero-image parallax" 
-          data-speed="0.4"
-          style={{
-            backgroundImage: 'url(https://i.imgur.com/f3VxErE.png)'
-          }}
-        >
-          <div className="parallax-overlay">
-            <h1>Boat Deliveries</h1>
-          </div>
+const Deliveries = () => (
+  <div className="page-container topic-page deliveries-page">
+    <TopicHero
+      image="/at-the-helm.jpg"
+      title={<>Boat deliveries <em>port to port.</em></>}
+      intro="I deliver sailboats and powerboats after a purchase, ahead of a charter or when you’re moving to a new home port."
+      explore={{ href: '#delivery', label: 'Plan a delivery' }}
+      contact={{ href: '/about', label: 'Meet Brian' }}
+    />
+    <div className="topic-body">
+      <section id="delivery" className="delivery-request" aria-labelledby="delivery-title">
+        <div>
+          <h2 id="delivery-title">Tell me about <em>your trip</em></h2>
+          <p>I’ll review the route and check my availability before we settle on dates and a price.</p>
+          <dl>
+            <div>
+              <dt><LuShipWheel aria-hidden="true" />Your boat</dt>
+              <dd>What’s the make, model and length? Mention any equipment that needs attention.</dd>
+            </div>
+            <div>
+              <dt><LuMapPin aria-hidden="true" />Pickup and destination</dt>
+              <dd>Where is the boat docked now, and which port or marina should it go to?</dd>
+            </div>
+            <div>
+              <dt><LuCalendarDays aria-hidden="true" />Delivery window</dt>
+              <dd>When will the boat be ready, and is there a date it needs to arrive by?</dd>
+            </div>
+          </dl>
         </div>
+        <ContactForm subject="Boat Deliveries" />
       </section>
-
-      <div className="page-content">
-        <div className="content-section">
-          <p className="lead">
-            Professional boat delivery services for sailboats and powerboats. Whether you're 
-            moving your vessel to a new home port, need transport for a charter, or require 
-            delivery for a purchase, I provide safe, reliable, and experienced delivery services.
-          </p>
-        </div>
-
-        <div className="content-section">
-          <ContactForm />
-        </div>
-      </div>
     </div>
-  );
-};
+  </div>
+);
 
 export default Deliveries;
 

@@ -1,230 +1,108 @@
-import { useState, useEffect } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useEffect, useState } from 'react';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
+import { collection, onSnapshot, query, where } from 'firebase/firestore';
+import {
+  LuArrowUpRight, LuBookOpen, LuCalendarDays, LuChevronRight, LuGraduationCap, LuImages,
+  LuLogOut, LuInbox, LuMenu, LuSailboat, LuShip, LuShipWheel, LuX,
+} from 'react-icons/lu';
 import { useAuth } from '../contexts/AuthContext';
-import { collection, query, where, onSnapshot } from 'firebase/firestore';
 import { db } from '../config/firebase';
 import BlogManagement from '../components/admin/BlogManagement';
 import ImageLibrary from '../components/admin/ImageLibrary';
 import CharterManagement from '../components/admin/CharterManagement';
-import ContactInquiries from '../components/admin/ContactInquiries';
-import LessonInquiries from '../components/admin/LessonInquiries';
+import InquiryInbox from '../components/admin/InquiryInbox';
+import LessonManagement from '../components/admin/LessonManagement';
+import DeliveryManagement from '../components/admin/DeliveryManagement';
+import Schedule from '../components/admin/Schedule';
+import { sources } from '../components/admin/inbox';
 import './AdminDashboard.css';
 
-type TabType = 'blogs' | 'images' | 'content' | 'charters' | 'inquiries' | 'lessons';
+const sections = [
+  { id: 'inbox', label: 'Inbox', icon: LuInbox, component: InquiryInbox },
+  { id: 'charters', label: 'Charters', icon: LuShip, component: CharterManagement },
+  { id: 'lessons', label: 'Lessons', icon: LuGraduationCap, component: LessonManagement },
+  { id: 'deliveries', label: 'Deliveries', icon: LuShipWheel, component: DeliveryManagement },
+  { id: 'schedule', label: 'Schedule', icon: LuCalendarDays, component: Schedule },
+  { id: 'images', label: 'Photos', icon: LuImages, component: ImageLibrary },
+  { id: 'blogs', label: 'Blog posts', icon: LuBookOpen, component: BlogManagement },
+];
 
-const AdminDashboard = () => {
-  const [activeTab, setActiveTab] = useState<TabType>('charters');
+function InboxCounts() {
+  const [counts, setCounts] = useState<Record<string, number>>({});
+  useEffect(() => {
+    const subscriptions = sources.map(source => onSnapshot(
+      query(collection(db, source), where('status', '==', 'new')),
+      snapshot => setCounts(current => ({ ...current, [source]: snapshot.size })),
+      () => setCounts(current => ({ ...current, [source]: 0 })),
+    ));
+    return () => subscriptions.forEach(unsubscribe => unsubscribe());
+  }, []);
+  const count = Object.values(counts).reduce((sum, n) => sum + n, 0);
+  return count > 0 && <span className="panel-counts"><span aria-label={`${count} new`}>{count}</span></span>;
+}
+
+export default function AdminDashboard() {
+  const [params] = useSearchParams();
+  const tab = params.get('tab');
+  const active = tab === 'charters' && !params.has('view') ? sections[0] :
+    sections.find(section => section.id === tab) ?? sections[0];
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [logoutError, setLogoutError] = useState(false);
   const { currentUser, logout } = useAuth();
   const navigate = useNavigate();
-  const [newInquiryCounts, setNewInquiryCounts] = useState({
-    contacts: 0,
-    lessons: 0,
-    charters: 0,
-  });
-  const [attnInquiryCounts, setAttnInquiryCounts] = useState({
-    contacts: 0,
-    lessons: 0,
-    charters: 0,
-  });
 
-  useEffect(() => {
-    // Set up real-time listeners for new inquiry counts
-    const contactsRef = collection(db, 'contactMessages');
-    const contactsNewQuery = query(contactsRef, where('status', '==', 'new'));
-    const contactsAttnQuery = query(contactsRef, where('status', '==', 'attn'));
-    
-    const lessonsRef = collection(db, 'lessonInquiries');
-    const lessonsNewQuery = query(lessonsRef, where('status', '==', 'new'));
-    const lessonsAttnQuery = query(lessonsRef, where('status', '==', 'attn'));
-    
-    const chartersRef = collection(db, 'charterInquiries');
-    const chartersNewQuery = query(chartersRef, where('status', '==', 'new'));
-    const chartersAttnQuery = query(chartersRef, where('status', '==', 'attn'));
-
-    // Real-time listener for new contact messages
-    const unsubscribeContactsNew = onSnapshot(
-      contactsNewQuery,
-      (snapshot) => {
-        setNewInquiryCounts(prev => ({
-          ...prev,
-          contacts: snapshot.size,
-        }));
-      },
-      (error) => {
-        console.error('Error listening to contact messages:', error);
-      }
-    );
-
-    // Real-time listener for attn contact messages
-    const unsubscribeContactsAttn = onSnapshot(
-      contactsAttnQuery,
-      (snapshot) => {
-        setAttnInquiryCounts(prev => ({
-          ...prev,
-          contacts: snapshot.size,
-        }));
-      },
-      (error) => {
-        console.error('Error listening to attn contact messages:', error);
-      }
-    );
-
-    // Real-time listener for new lesson inquiries
-    const unsubscribeLessonsNew = onSnapshot(
-      lessonsNewQuery,
-      (snapshot) => {
-        setNewInquiryCounts(prev => ({
-          ...prev,
-          lessons: snapshot.size,
-        }));
-      },
-      (error) => {
-        console.error('Error listening to lesson inquiries:', error);
-      }
-    );
-
-    // Real-time listener for attn lesson inquiries
-    const unsubscribeLessonsAttn = onSnapshot(
-      lessonsAttnQuery,
-      (snapshot) => {
-        setAttnInquiryCounts(prev => ({
-          ...prev,
-          lessons: snapshot.size,
-        }));
-      },
-      (error) => {
-        console.error('Error listening to attn lesson inquiries:', error);
-      }
-    );
-
-    // Real-time listener for new charter inquiries
-    const unsubscribeChartersNew = onSnapshot(
-      chartersNewQuery,
-      (snapshot) => {
-        setNewInquiryCounts(prev => ({
-          ...prev,
-          charters: snapshot.size,
-        }));
-      },
-      (error) => {
-        console.error('Error listening to charter inquiries:', error);
-      }
-    );
-
-    // Real-time listener for attn charter inquiries
-    const unsubscribeChartersAttn = onSnapshot(
-      chartersAttnQuery,
-      (snapshot) => {
-        setAttnInquiryCounts(prev => ({
-          ...prev,
-          charters: snapshot.size,
-        }));
-      },
-      (error) => {
-        console.error('Error listening to attn charter inquiries:', error);
-      }
-    );
-
-    // Cleanup: unsubscribe from all listeners when component unmounts
-    return () => {
-      unsubscribeContactsNew();
-      unsubscribeContactsAttn();
-      unsubscribeLessonsNew();
-      unsubscribeLessonsAttn();
-      unsubscribeChartersNew();
-      unsubscribeChartersAttn();
-    };
-  }, []);
-
-  const handleLogout = async () => {
+  async function signOut() {
     try {
       await logout();
-      navigate('/admin/login');
-    } catch (error) {
-      console.error('Error logging out:', error);
+      navigate('/admin/login', { replace: true });
+    } catch {
+      setLogoutError(true);
     }
-  };
+  }
 
   return (
     <div className="admin-dashboard">
-      <div className="dashboard-header">
-        <h1>Admin Dashboard</h1>
-        <div className="header-actions">
-          <span className="user-email">{currentUser?.email}</span>
-          <button onClick={handleLogout} className="btn-logout">
-            Logout
+      <aside className="panel-sidebar" onKeyDown={event => {
+        if (event.key === 'Escape') setMenuOpen(false);
+      }}>
+        <div className="panel-brand">
+          <LuSailboat aria-hidden="true" /> Smart Living
+          <button className="panel-toggle" aria-label="Control panel menu" aria-controls="panel-menu"
+            aria-expanded={menuOpen} onClick={() => setMenuOpen(!menuOpen)}>
+            {menuOpen ? <LuX /> : <LuMenu />}
           </button>
         </div>
-      </div>
-
-      <div className="dashboard-tabs">
-        <button
-          className={`tab-button ${activeTab === 'charters' ? 'active' : ''}`}
-          onClick={() => setActiveTab('charters')}
-        >
-          Charters
-          {newInquiryCounts.charters > 0 && (
-            <span className="notification-badge">{newInquiryCounts.charters}</span>
-          )}
-          {attnInquiryCounts.charters > 0 && (
-            <span className="notification-badge notification-badge-attn">{attnInquiryCounts.charters}</span>
-          )}
-        </button>
-        <button
-          className={`tab-button ${activeTab === 'lessons' ? 'active' : ''}`}
-          onClick={() => setActiveTab('lessons')}
-        >
-          Lessons
-          {newInquiryCounts.lessons > 0 && (
-            <span className="notification-badge">{newInquiryCounts.lessons}</span>
-          )}
-          {attnInquiryCounts.lessons > 0 && (
-            <span className="notification-badge notification-badge-attn">{attnInquiryCounts.lessons}</span>
-          )}
-        </button>
-        <button
-          className={`tab-button ${activeTab === 'inquiries' ? 'active' : ''}`}
-          onClick={() => setActiveTab('inquiries')}
-        >
-          Inquiries
-          {newInquiryCounts.contacts > 0 && (
-            <span className="notification-badge">{newInquiryCounts.contacts}</span>
-          )}
-          {attnInquiryCounts.contacts > 0 && (
-            <span className="notification-badge notification-badge-attn">{attnInquiryCounts.contacts}</span>
-          )}
-        </button>
-        <button
-          className={`tab-button ${activeTab === 'images' ? 'active' : ''}`}
-          onClick={() => setActiveTab('images')}
-        >
-          Image Library
-        </button>
-        <button
-          className={`tab-button ${activeTab === 'blogs' ? 'active' : ''}`}
-          onClick={() => setActiveTab('blogs')}
-        >
-          Blog Posts
-        </button>
-        <button
-          className={`tab-button tab-button-disabled`}
-          disabled
-          title="Page Content editor is temporarily disabled"
-        >
-          Page Content
-        </button>
-      </div>
-
-      <div className="dashboard-content">
-        {activeTab === 'blogs' && <BlogManagement />}
-        {activeTab === 'images' && <ImageLibrary />}
-        {/* PageContentEditor kept for future use but not currently active */}
-        {activeTab === 'charters' && <CharterManagement />}
-        {activeTab === 'inquiries' && <ContactInquiries />}
-        {activeTab === 'lessons' && <LessonInquiries />}
+        <div className={`panel-menu${menuOpen ? ' is-open' : ''}`} id="panel-menu">
+          <nav aria-label="Control panel">
+            {['Bookings', 'Website'].map(group => (
+              <div key={group}>
+                <h2>{group}</h2>
+                {sections.filter(section => (['images', 'blogs'].includes(section.id) ? 'Website' : 'Bookings') === group).map(section => (
+                  <Link key={section.id} to={section.id === 'charters' ? '?tab=charters&view=registrations' : `?tab=${section.id}`} onClick={() => setMenuOpen(false)}
+                    aria-current={active.id === section.id ? 'page' : undefined}>
+                    <section.icon aria-hidden="true" /> {section.label}
+                    {section.id === 'inbox' && <InboxCounts />}
+                  </Link>
+                ))}
+              </div>
+            ))}
+          </nav>
+          <div className="panel-user">
+            <span title={currentUser?.email ?? ''}>{currentUser?.email}</span>
+            <button onClick={signOut}><LuLogOut /> Sign out</button>
+            {logoutError && <p role="alert">Couldn’t sign out. Please retry.</p>}
+          </div>
+        </div>
+      </aside>
+      <div className="panel-workspace">
+        <header className="panel-bar">
+          <div>Control panel <LuChevronRight /> <strong>{active.label}</strong></div>
+          <a href="/" target="_blank" rel="noopener noreferrer">View website <LuArrowUpRight /></a>
+        </header>
+        <div className="panel-body">
+          <active.component />
+        </div>
       </div>
     </div>
   );
-};
-
-export default AdminDashboard;
+}

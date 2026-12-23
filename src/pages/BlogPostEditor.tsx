@@ -45,7 +45,7 @@ const BlogPostEditor = () => {
         }
       } else {
         alert('Post not found');
-        navigate('/admin/dashboard');
+        navigate('/admin/dashboard?tab=blogs');
       }
     } catch (error) {
       console.error('Error fetching post:', error);
@@ -101,7 +101,7 @@ const BlogPostEditor = () => {
         });
       }
 
-      navigate('/admin/dashboard');
+      navigate('/admin/dashboard?tab=blogs');
     } catch (error: any) {
       console.error('Error saving post:', error);
       const errorMessage = error?.message || 'Unknown error occurred';
@@ -123,7 +123,7 @@ const BlogPostEditor = () => {
     <div className="blog-post-editor">
       <div className="editor-header">
         <h1>{isEditing ? 'Edit Post' : 'New Post'}</h1>
-        <button onClick={() => navigate('/admin/dashboard')} className="btn-cancel">
+        <button onClick={() => navigate('/admin/dashboard?tab=blogs')} className="btn-cancel">
           Cancel
         </button>
       </div>
@@ -161,6 +161,11 @@ const BlogPostEditor = () => {
             onChange={(e) => setImageUrl(e.target.value)}
             placeholder="https://example.com/image.jpg"
           />
+          <p className="field-help">
+            <a href="/admin/dashboard?tab=images" target="_blank" rel="noopener noreferrer">
+              Open photos in a new tab
+            </a> to copy an image link without losing this draft.
+          </p>
         </div>
 
         <div className="form-group">

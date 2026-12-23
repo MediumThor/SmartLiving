@@ -1,142 +1,65 @@
-.contact-form-container {
-  max-width: 600px;
-  margin: 0 auto;
-  padding: 2rem;
-  background-color: #fff;
-  border-radius: 8px;
-  box-shadow: 0 2px 12px rgba(0, 0, 0, 0.08);
-  border: 1px solid #e8e8e8;
+.contact-form-container, .charter-inquiry-form {
+  max-width: 720px;
+  margin-inline: auto;
+  padding: clamp(22px, 4vw, 42px);
+  background: #ffffffeb;
+  border: 1px solid white;
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
 }
-
-.form-description {
-  margin-bottom: 1.5rem;
-  color: #666;
+.contact-form-container .form-description {
+  text-align: left;
+  margin: 0 0 24px;
+  color: var(--muted);
   line-height: 1.6;
-  text-align: center;
-  font-size: 1rem;
+  font-size: 1.06rem;
 }
-
-.contact-form {
-  display: flex;
-  flex-direction: column;
-  gap: 1rem;
+.public-form {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 20px;
+  text-align: left;
 }
-
-.form-group {
-  display: flex;
-  flex-direction: column;
+.public-form .form-group {
+  display: grid;
+  align-content: start;
+  gap: 7px;
+  min-width: 0;
+  margin: 0;
 }
-
-.form-group label {
-  margin-bottom: 0.4rem;
-  color: #333;
-  font-weight: 500;
-  font-size: 0.9rem;
+.public-form .form-group label {
+  font-size: .92rem;
+  font-weight: 550;
+  color: var(--ink);
+  margin: 0;
 }
-
-.form-group input,
-.form-group textarea {
-  padding: 0.6rem;
-  border: 1px solid #ddd;
-  border-radius: 4px;
-  font-size: 0.95rem;
-  font-family: inherit;
-  transition: border-color 0.3s ease;
-}
-
-.form-group input:focus,
-.form-group textarea:focus {
-  outline: none;
-  border-color: #0066cc;
-  box-shadow: 0 0 0 3px rgba(0, 102, 204, 0.1);
-}
-
-.form-group textarea {
-  resize: vertical;
-  min-height: 100px;
-}
-
-.submit-button {
-  padding: 0.75rem 1.5rem;
-  background-color: #1a73e8;
-  color: white;
-  border: none;
-  border-radius: 4px;
-  font-size: 0.9rem;
-  font-weight: 600;
-  cursor: pointer;
-  transition: all 0.2s ease;
-  text-transform: uppercase;
-  letter-spacing: 0.5px;
-  align-self: flex-start;
+.public-form .form-group :is(input, select, textarea) {
+  display: block;
   width: 100%;
-  max-width: 180px;
-  margin-top: 0.5rem;
+  min-width: 0;
+  min-height: 48px;
+  padding: 11px 13px;
+  font: inherit;
+  font-size: 16px;
+  color: var(--ink);
+  background-color: #f7fafc;
+  border: 1px solid #cbd8e1;
+  border-radius: 12px;
+  resize: vertical;
 }
-
-.submit-button:hover:not(:disabled) {
-  background-color: #1557b0;
-  transform: translateY(-2px);
-  box-shadow: 0 4px 12px rgba(26, 115, 232, 0.3);
+.public-form .form-group :is(input, select, textarea):focus {
+  outline: none;
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px #11688724;
 }
-
-.submit-button:disabled {
-  background-color: #ccc;
-  cursor: not-allowed;
-}
-
-.form-message {
-  padding: 0.75rem;
-  border-radius: 4px;
-  margin-bottom: 0.75rem;
-  font-size: 0.9rem;
-}
-
-.form-message.success {
-  background-color: #d4edda;
-  color: #155724;
-  border: 1px solid #c3e6cb;
-}
-
-.form-message.error {
-  background-color: #f8d7da;
-  color: #721c24;
-  border: 1px solid #f5c6cb;
-}
-
-@media (max-width: 768px) {
-  .contact-form-container {
-    padding: 1.5rem;
-    margin: 0 1rem;
-  }
-
-  .form-description {
-    font-size: 0.95rem;
-    margin-bottom: 1.25rem;
-  }
-
-  .contact-form {
-    gap: 0.9rem;
-  }
-
-  .submit-button {
-    max-width: 100%;
-  }
-}
-
+.public-form .full-row, .public-form .form-message, .public-form > button { grid-column: 1 / -1; }
+.public-form > button { justify-self: start; }
+.contact-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 12px 24px; }
+.public-form .form-message, .lesson-modal .form-message { padding: 14px; border-radius: 14px; }
+.public-form .error { background: #fff0ed; color: #943220; }
+.public-form .success, .lesson-modal .success { background: #e6f7f3; color: #0b664b; }
 @media (max-width: 640px) {
-  .contact-form-container {
-    padding: 1.25rem 1rem;
-    margin: 0 0.5rem;
-  }
-
-  .form-description {
-    font-size: 0.9rem;
-    margin-bottom: 1rem;
-  }
-
-  .contact-form {
-    gap: 0.85rem;
-  }
+  .public-form { grid-template-columns: minmax(0, 1fr); gap: 16px; }
+  .public-form > button { justify-self: stretch; }
+  .contact-actions { flex-direction: column; align-items: stretch; }
 }
-

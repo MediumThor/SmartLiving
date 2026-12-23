@@ -1,868 +1,384 @@
-import { useState, useEffect } from 'react';
-import { useParams, useNavigate, useSearchParams } from 'react-router-dom';
-import { doc, getDoc, setDoc, addDoc, collection, serverTimestamp } from 'firebase/firestore';
+import { useEffect, useRef, useState } from 'react';
+import { Link, useParams, useNavigate, useSearchParams } from 'react-router-dom';
+import { FiAnchor, FiArrowLeft, FiArrowRight, FiCalendar, FiChevronDown, FiDollarSign, FiMail, FiUser, FiX } from 'react-icons/fi';
+import { doc, getDoc, runTransaction, collection, serverTimestamp } from 'firebase/firestore';
 import { db } from '../config/firebase';
-// Email and SMS services removed - using manual link sharing for now
+import { addOnKeys, addOnLabels, charterTypes, checkInNote, formatDate, formatTime, money, priceLines, readAddOns, registrationStatus, totals } from '../charter';
+import type { AddOns, AgreementFields } from '../charter';
+import { bookingRequest, timeZones } from '../lessons';
+import { GuestLink } from '../components/admin/CustomerMail';
 import './CharterFormEditor.css';
 
-interface CharterFormData {
-  // Charter Details
-  charterStartDate: string;
-  charterStartTime: string;
-  charterEndDate: string;
-  charterEndTime: string;
-  charterType: string;
-  partySize: number;
-  location: string;
+const initial = {
+  charterStartDate: '', charterStartTime: '', charterEndDate: '', charterEndTime: '',
+  charterType: '', partySize: 1, location: '', timeZone: 'America/Tortola',
+  fullName: '', preferredName: '', email: '', phone: '', address: '',
+  agreementDateText: '', chartererName: '', companyName: 'Captain Brian Kendzor',
+  yachtModel: '', yachtName: '', charterFee: 0, depositDue: 0, otherAdditions: 0, addOns: {} as AddOns,
+};
+type Fields = typeof initial;
+type SaveAction = 'draft' | 'link' | 'preview';
 
-  // Lead Guest
-  fullName: string;
-  preferredName: string;
-  email: string;
-  phone: string;
-  address: string;
-
-  // Guests
-  guests: string[];
-
-  // Safety & Health
-  allergies: string;
-  medical: string;
-  experience: string;
-  nonSlip: boolean;
-
-  // Emergency Contact
-  emgName: string;
-  emgPhone: string;
-  emgRelation: string;
-
-  // Charter Agreement (Captain fields - can be locked)
-  agreementDateText: string;
-  chartererName: string;
-  companyName: string;
-  yachtModel: string;
-  yachtName: string;
-  sleepAboard: boolean;
-  sleepFromTime: string;
-  sleepFromDate: string;
-  totalNights: number;
-  numInParty: number;
-  paxNotes: string;
-  charterFee: number;
-  provisioning: number;
-  nationalParksFee: number;
-  cruisingPermit: number;
-  fuelSurcharge: number;
-  visarDonation: number;
-  hotel: number;
-  instructorFee: number;
-  otherAdditions: number;
-  depositDue: number;
-  totalAmount: number;
-  balanceDue: number;
-  refundableDamageDeposit: number;
-  paymentNotes: string;
-
-  // Policies & Waiver
-  agreePolicies: boolean;
-  agreeWaiver: boolean;
-  photoConsent: boolean;
-
-  // Signature & Notes
-  signature: string;
-  notes: string;
+function newAgreement() {
+  const now = new Date();
+  const today = new Date(now.getTime() - now.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+  return { ...initial, agreementDateText: today };
 }
 
-// Fields the owner (captain) controls that should be immutable on the customer form.
-// These are stored in lockedFields and rendered read-only on the guest side.
-const CAPTAIN_LOCKED_FIELDS = [
-  // Charter details
-  'charterStartDate',
-  'charterStartTime',
-  'charterEndDate',
-  'charterEndTime',
-  'charterType',
-  'partySize',
-  'location',
+function sameDay(type: string) {
+  return ['Sunset Sail', 'Half-Day', 'Full-Day'].includes(type);
+}
 
-  // Lead guest / contract header (as set by the owner)
-  'fullName',
-  'preferredName',
-  'email',
-  'phone',
-  'address',
+function PriceInput({ id, label, amount, onChange }: {
+  id: string; label: string; amount: number; onChange: (amount: number) => void;
+}) {
+  return (
+    <label>
+      {label}
+      <span className="agreement-money">
+        <span aria-hidden="true">$</span>
+        <input id={id} type="number" inputMode="decimal" min="0" step="0.01" placeholder="0.00"
+          defaultValue={amount || ''} onChange={e => onChange(Number(e.target.value))} />
+      </span>
+    </label>
+  );
+}
 
-  // Agreement / company / boat
-  'agreementDateText',
-  'chartererName',
-  'companyName',
-  'yachtModel',
-  'yachtName',
-  'sleepAboard',
-  'sleepFromTime',
-  'sleepFromDate',
-  'totalNights',
-  'numInParty',
-  'paxNotes',
-
-  // Pricing and payments
-  'charterFee',
-  'provisioning',
-  'nationalParksFee',
-  'cruisingPermit',
-  'fuelSurcharge',
-  'visarDonation',
-  'hotel',
-  'instructorFee',
-  'otherAdditions',
-  'depositDue',
-  'totalAmount',
-  'balanceDue',
-  'refundableDamageDeposit',
-  'paymentNotes'
-];
-
-const CharterFormEditor = () => {
-  const { id } = useParams<{ id: string }>();
-  const [searchParams] = useSearchParams();
-  const inquiryId = searchParams.get('inquiryId');
+export default function CharterFormEditor() {
+  const { id } = useParams();
+  const [params, setParams] = useSearchParams();
+  const inquiryId = params.get('inquiryId');
   const navigate = useNavigate();
-  const isEditing = !!id;
-
-  const [formData, setFormData] = useState<CharterFormData>({
-    charterStartDate: '',
-    charterStartTime: '',
-    charterEndDate: '',
-    charterEndTime: '',
-    charterType: '',
-    partySize: 1,
-    location: '',
-    fullName: '',
-    preferredName: '',
-    email: '',
-    phone: '',
-    address: '',
-    guests: ['', '', '', ''],
-    allergies: '',
-    medical: '',
-    experience: '',
-    nonSlip: false,
-    emgName: '',
-    emgPhone: '',
-    emgRelation: '',
-    agreementDateText: '',
-    chartererName: '',
-    companyName: 'Captain Brian Kendzor',
-    yachtModel: '',
-    yachtName: '',
-    sleepAboard: false,
-    sleepFromTime: '',
-    sleepFromDate: '',
-    totalNights: 0,
-    numInParty: 0,
-    paxNotes: '',
-    charterFee: 0,
-    provisioning: 0,
-    nationalParksFee: 0,
-    cruisingPermit: 0,
-    fuelSurcharge: 0,
-    visarDonation: 0,
-    hotel: 0,
-    instructorFee: 0,
-    otherAdditions: 0,
-    depositDue: 0,
-    totalAmount: 0,
-    balanceDue: 0,
-    refundableDamageDeposit: 0,
-    paymentNotes: '',
-    agreePolicies: false,
-    agreeWaiver: false,
-    photoConsent: false,
-    signature: '',
-    notes: ''
-  });
-
-  const [saving, setSaving] = useState(false);
+  const [formData, setFormData] = useState(initial);
+  const [status, setStatus] = useState<'draft' | 'sent' | 'completed'>('draft');
+  const [token, setToken] = useState<string>();
+  const [originalEmail, setOriginalEmail] = useState('');
+  const [revision, setRevision] = useState(0);
+  const [emailed, setEmailed] = useState(false);
   const [loading, setLoading] = useState(true);
-  const [formStatus, setFormStatus] = useState<'draft' | 'sent' | 'completed'>('draft');
-  const [guestData, setGuestData] = useState<any>({});
-  const [showConfirmDialog, setShowConfirmDialog] = useState(false);
+  const [saving, setSaving] = useState<SaveAction>();
+  const [savedFields, setSavedFields] = useState<AgreementFields>({});
+  const [showContact, setShowContact] = useState(false);
+  const [showExtras, setShowExtras] = useState(false);
+  const review = useRef<HTMLDialogElement>(null);
+  const [dirty, setDirty] = useState(false);
+  const [error, setError] = useState('');
+  const [unavailable, setUnavailable] = useState(false);
+  const completed = status === 'completed';
+  const { totalAmount, balanceDue } = totals(formData);
 
   useEffect(() => {
-    if (isEditing && id) {
-      loadForm();
-    } else if (inquiryId) {
-      loadInquiry();
-    } else {
-      setLoading(false);
-    }
-  }, [id, inquiryId, isEditing]);
-
-
-  useEffect(() => {
-    calculateTotals();
-  }, [formData.charterFee, formData.provisioning, formData.nationalParksFee, 
-      formData.cruisingPermit, formData.fuelSurcharge, formData.visarDonation,
-      formData.hotel, formData.instructorFee, formData.otherAdditions, formData.depositDue]);
-
-  const loadInquiry = async () => {
-    try {
-      const inquiryDoc = await getDoc(doc(db, 'charterInquiries', inquiryId!));
-      if (inquiryDoc.exists()) {
-        const data = inquiryDoc.data();
-        const customerName = data.name || '';
-        setFormData(prev => ({
-          ...prev,
-          email: data.email || '',
-          phone: data.phone || '',
-          fullName: customerName,
-          chartererName: customerName, // Auto-populate charterer name from inquiry
-          charterStartDate: data.charterDate || '',
-          partySize: data.partySize || 1
-        }));
+    let active = true;
+    async function load() {
+      setLoading(true);
+      setUnavailable(false);
+      setError('');
+      setDirty(false);
+      setStatus('draft');
+      setShowContact(false);
+      setShowExtras(false);
+      setFormData(newAgreement());
+      if (!id && !inquiryId) return;
+      const snapshot = await getDoc(doc(db, id ? 'charterRegistrations' : 'charterInquiries', (id || inquiryId)!));
+      if (!active) return;
+      const data = snapshot.data();
+      if (!data) throw new Error('Not found');
+      if (id) {
+        const locked = data.lockedFields || {};
+        setSavedFields(locked);
+        const addOns = readAddOns(locked);
+        setFormData({ ...initial, ...locked, addOns });
+        setShowContact(Boolean(locked.preferredName || locked.address));
+        setShowExtras(Object.keys(addOns).length > 0);
+        setStatus(registrationStatus(data));
+        setToken(data.linkToken);
+        setOriginalEmail(data.guestEmail || locked.email || '');
+        setRevision(data.revision || 0);
+        setEmailed(Boolean(data.emailedAt));
+      } else {
+        setFormData({
+          ...newAgreement(), email: data.email || '', phone: data.phone || '', fullName: data.name || '',
+          chartererName: data.name || '', charterStartDate: data.charterDate || '',
+          charterEndDate: sameDay(data.charterType) ? data.charterDate || '' : '',
+          charterType: data.charterType || '', partySize: data.partySize || 1,
+        });
       }
-    } catch (error) {
-      console.error('Error loading inquiry:', error);
-    } finally {
-      setLoading(false);
     }
-  };
+    load().catch(() => { if (active) setUnavailable(true); })
+      .finally(() => { if (active) setLoading(false); });
+    return () => { active = false; };
+  }, [id, inquiryId]);
 
-  const loadForm = async () => {
-    try {
-      const formDoc = await getDoc(doc(db, 'charterRegistrations', id!));
-      if (formDoc.exists()) {
-        const data = formDoc.data();
-        // Load locked fields into formData (these are the captain's pre-filled fields)
-        const lockedData = data.lockedFields || {};
-        const guestDataLoaded = data.guestData || {};
-
-        // Merge locked fields and guest data (guest data takes precedence for editable fields)
-        setFormData(prev => ({
-          ...prev,
-          ...lockedData,
-          ...guestDataLoaded // Guest data overrides locked fields where applicable
-        }));
-        setFormStatus(data.status || 'draft');
-        setGuestData(guestDataLoaded);
-      }
-    } catch (error) {
-      console.error('Error loading form:', error);
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  const calculateTotals = () => {
-    const total = 
-      (formData.charterFee || 0) +
-      (formData.provisioning || 0) +
-      (formData.nationalParksFee || 0) +
-      (formData.cruisingPermit || 0) +
-      (formData.fuelSurcharge || 0) +
-      (formData.visarDonation || 0) +
-      (formData.hotel || 0) +
-      (formData.instructorFee || 0) +
-      (formData.otherAdditions || 0);
-
-    const deposit = formData.depositDue || 0;
-    const balance = Math.max(total - deposit, 0);
-
+  function handleChange<K extends keyof Fields>(field: K, value: Fields[K]) {
+    setDirty(true);
+    setError('');
     setFormData(prev => ({
-      ...prev,
-      totalAmount: total,
-      balanceDue: balance
+      ...prev, [field]: value,
+      ...(field === 'fullName' && prev.fullName === prev.chartererName ? { chartererName: String(value) } : {}),
+      ...(field === 'charterStartDate' && sameDay(prev.charterType) &&
+        (!prev.charterEndDate || prev.charterEndDate === prev.charterStartDate) ? { charterEndDate: String(value) } : {}),
+      ...(field === 'charterType' && sameDay(String(value)) && !prev.charterEndDate ? { charterEndDate: prev.charterStartDate } : {}),
     }));
-  };
+  }
 
-  const handleChange = (field: keyof CharterFormData, value: any) => {
-    setFormData(prev => {
-      const updated = { ...prev, [field]: value };
-      
-      // Auto-sync customer name to charterer name
-      if (field === 'fullName' && value) {
-        updated.chartererName = value;
-      }
-      
-      return updated;
-    });
-  };
-
-  const handleNumberChange = (field: keyof CharterFormData, value: string) => {
-    // Handle empty string
-    if (value === '' || value === null || value === undefined) {
-      handleChange(field, 0);
+  function openReview() {
+    if (saving || completed) return;
+    if (formData.charterEndDate < formData.charterStartDate ||
+      (formData.charterEndDate === formData.charterStartDate && formData.charterEndTime <= formData.charterStartTime)) {
+      setError('The charter must end after it starts.');
+      document.getElementById('charterEndTime')?.focus();
       return;
     }
-    
-    // Remove leading zeros (but keep single 0 if that's all there is)
-    let cleanedValue = value.replace(/^0+(?=\d)/, '');
-    if (cleanedValue === '') cleanedValue = '0';
-    
-    // Convert to number
-    const numValue = parseFloat(cleanedValue);
-    if (!isNaN(numValue)) {
-      handleChange(field, numValue);
-    }
-  };
-
-  const handleSave = async () => {
-    setSaving(true);
-    try {
-      const lockedData: { [key: string]: any } = {};
-      // Automatically treat captain-defined fields as locked for the customer
-      CAPTAIN_LOCKED_FIELDS.forEach(field => {
-        const value = formData[field as keyof CharterFormData];
-        // Only include field if it has a valid value
-        // Check for undefined, null, empty string, and also handle 0 for numbers
-        if (value !== undefined && value !== null) {
-          // For strings, check if not empty
-          if (typeof value === 'string' && value.trim() !== '') {
-            lockedData[field] = value.trim();
-          }
-          // For numbers, include even if 0 (but not undefined)
-          else if (typeof value === 'number') {
-            lockedData[field] = value;
-          }
-          // For booleans, include them
-          else if (typeof value === 'boolean') {
-            lockedData[field] = value;
-          }
-        }
-      });
-
-      const formDoc: { [key: string]: any } = {
-        inquiryId: inquiryId || null,
-        guestEmail: formData.email || '',
-        lockedFields: lockedData,
-        guestData: {},
-        status: 'draft',
-        updatedAt: serverTimestamp()
-      };
-
-      // Always set createdAt when creating new document
-      // When editing, only set it if it doesn't already exist (for older forms)
-      if (!isEditing) {
-        formDoc.createdAt = serverTimestamp();
-      }
-
-      if (isEditing && id) {
-        // Check if createdAt exists, if not, set it
-        const existingDoc = await getDoc(doc(db, 'charterRegistrations', id));
-        if (existingDoc.exists() && !existingDoc.data().createdAt) {
-          formDoc.createdAt = serverTimestamp();
-        }
-        await setDoc(doc(db, 'charterRegistrations', id), formDoc, { merge: true });
-      } else {
-        const newDocRef = await addDoc(collection(db, 'charterRegistrations'), formDoc);
-        navigate(`/admin/charter-form/${newDocRef.id}`);
-      }
-
-      alert('Form saved successfully!');
-    } catch (error) {
-      console.error('Error saving form:', error);
-      alert('Failed to save form');
-    } finally {
-      setSaving(false);
-    }
-  };
-
-  const handleSendToCustomer = () => {
-    if (!formData.email || !formData.email.trim()) {
-      alert('Please enter the customer email address before sending.');
+    if (formData.depositDue > totalAmount) {
+      setError('Deposit due cannot be more than the total.');
+      document.getElementById('depositDue')?.focus();
       return;
     }
+    setError('');
+    review.current?.showModal();
+  }
 
-    setShowConfirmDialog(true);
-  };
-
-  const handleConfirmSend = async () => {
-    setShowConfirmDialog(false);
-    setSaving(true);
+  async function save(action: SaveAction) {
+    if (saving || completed) return;
+    const publish = action !== 'draft';
+    setSaving(action);
+    setError('');
+    const ref = id ? doc(db, 'charterRegistrations', id) : doc(collection(db, 'charterRegistrations'));
+    const fields = Object.fromEntries(Object.entries(formData).map(([key, value]) =>
+      [key, typeof value === 'string' ? value.trim() : value]));
+    // Migrate the two old price keys when saving, without retaining removed extras.
+    delete fields.hotel;
+    delete fields.visarDonation;
+    const lockedFields = { ...fields, totalAmount, balanceDue };
+    const email = formData.email.trim();
+    let nextToken = token;
     try {
-      const lockedData: { [key: string]: any } = {};
-      // Automatically lock captain fields for the customer copy
-      CAPTAIN_LOCKED_FIELDS.forEach(field => {
-        const value = formData[field as keyof CharterFormData];
-        // Only include field if it has a valid value
-        // Check for undefined, null, empty string, and also handle 0 for numbers
-        if (value !== undefined && value !== null) {
-          // For strings, check if not empty
-          if (typeof value === 'string' && value.trim() !== '') {
-            lockedData[field] = value.trim();
-          }
-          // For numbers, include even if 0 (but not undefined)
-          else if (typeof value === 'number') {
-            lockedData[field] = value;
-          }
-          // For booleans, include them
-          else if (typeof value === 'boolean') {
-            lockedData[field] = value;
-          }
+      if (publish) {
+        const result = await bookingRequest<{ token: string | null }>('publishCharter', {
+          id: ref.id, status: id ? status : 'new', revision, inquiryId, lockedFields,
+        });
+        nextToken = result.token ?? undefined;
+      } else await runTransaction(db, async tx => {
+        const existing = id ? (await tx.get(ref)).data() : null;
+        if (id && (!existing || registrationStatus(existing) !== status || (existing.revision || 0) !== revision)) {
+          throw new Error('Changed');
         }
+        const data = {
+          guestEmail: email, lockedFields, status: 'draft', revision: revision + 1,
+          updatedAt: serverTimestamp(),
+        };
+        if (existing) tx.update(ref, data);
+        else tx.set(ref, { ...data, inquiryId, createdAt: serverTimestamp(), guestData: {} });
       });
-
-      const formDoc: { [key: string]: any } = {
-        inquiryId: inquiryId || null,
-        guestEmail: formData.email.trim() || '',
-        lockedFields: lockedData,
-        guestData: {},
-        status: 'sent',
-        updatedAt: serverTimestamp()
-      };
-
-      // Always set createdAt when creating new document
-      // When editing, only set it if it doesn't already exist (for older forms)
-      if (!isEditing) {
-        formDoc.createdAt = serverTimestamp();
+      setSavedFields(lockedFields);
+      setEmailed(false);
+      review.current?.close();
+      if (!id || action === 'preview') {
+        navigate(`/admin/charter-form/${ref.id}${action === 'preview' ? '?preview=email' : ''}`, { replace: true });
       }
-
-      let formId = id;
-      if (isEditing && id) {
-        // Check if createdAt exists, if not, set it
-        const existingDoc = await getDoc(doc(db, 'charterRegistrations', id));
-        if (existingDoc.exists() && !existingDoc.data().createdAt) {
-          formDoc.createdAt = serverTimestamp();
-        }
-        await setDoc(doc(db, 'charterRegistrations', id), formDoc, { merge: true });
-      } else {
-        const newDocRef = await addDoc(collection(db, 'charterRegistrations'), formDoc);
-        formId = newDocRef.id;
-        navigate(`/admin/charter-form/${formId}`);
-      }
-      
-      // Build and log the customer link so it's stored in Firestore for later reference
-      if (formId) {
-        const customerPath = `/charter-form/${formId}`;
-        const productionDomain = 'https://www.briankendzor.com';
-        const customerLink = `${productionDomain}${customerPath}`;
-
-        // Persist the full customer link on the registration document for admin reference
-        await setDoc(
-          doc(db, 'charterRegistrations', formId),
-          { customerLinkPath: customerPath, customerLink: customerLink },
-          { merge: true }
-        );
-      
-        // Show success message
-        alert(
-          `✅ Form saved successfully!\n\nCustomer link is available in the dashboard.`
-        );
-      } else {
-        alert('Form saved, but could not determine form ID to generate customer link.');
-      }
-    } catch (error) {
-      console.error('Error sending form:', error);
-      alert('Failed to save form. Please try again.');
+      setToken(nextToken);
+      setOriginalEmail(email);
+      setRevision(revision + 1);
+      setStatus(publish ? 'sent' : 'draft');
+      setDirty(false);
+      window.scrollTo({ top: 0, behavior: 'instant' });
+    } catch (err) {
+      review.current?.close();
+      setError(publish && err instanceof Error ? err.message
+        : 'Could not save. Refresh to check whether this agreement has already been submitted or changed.');
     } finally {
-      setSaving(false);
+      setSaving(undefined);
     }
-  };
+  }
 
-  if (loading) {
-    return <div className="loading">Loading form...</div>;
+  const dashboard = '/admin/dashboard?tab=charters&view=registrations';
+  if (loading) return <div className="loading">Loading agreement…</div>;
+  if (unavailable) return <p className="loading">Could not load this record. <a href={dashboard}>Back to registrations</a></p>;
+  const editing = !completed && (status === 'draft' || dirty);
+  const disabled = completed || Boolean(saving);
+  const extras = addOnKeys.filter(key => key in formData.addOns);
+  const emailChanged = status === 'sent' && formData.email.trim() !== originalEmail;
+
+  function field(key: Exclude<keyof Fields, 'addOns' | 'charterFee' | 'depositDue' | 'otherAdditions' | 'partySize' | 'charterType'>,
+    label: string, type = 'text', placeholder?: string) {
+    const required = key !== 'preferredName' && key !== 'address';
+    return (
+      <label>
+        {label}
+        <input id={key} type={type} value={formData[key]} placeholder={placeholder} required={required}
+          pattern={required && (type === 'text' || type === 'tel') ? '.*\\S.*' : undefined}
+          min={key === 'charterEndDate' ? formData.charterStartDate : undefined}
+          onChange={e => handleChange(key, e.target.value)} />
+      </label>
+    );
   }
 
   return (
     <div className="charter-form-editor">
-      {/* Confirmation Dialog */}
-      {showConfirmDialog && (
-        <div style={{
-          position: 'fixed',
-          top: 0,
-          left: 0,
-          right: 0,
-          bottom: 0,
-          backgroundColor: 'rgba(0, 0, 0, 0.5)',
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'center',
-          zIndex: 1000
-        }}>
-          <div style={{
-            backgroundColor: 'white',
-            borderRadius: '12px',
-            padding: '32px',
-            maxWidth: '500px',
-            width: '90%',
-            boxShadow: '0 4px 20px rgba(0, 0, 0, 0.15)'
-          }}>
-            <h2 style={{
-              marginTop: 0,
-              marginBottom: '16px',
-              fontSize: '24px',
-              fontWeight: '600',
-              color: '#333'
-            }}>
-              Save Form & Generate Customer Link
-            </h2>
-            <p style={{
-              marginBottom: '24px',
-              fontSize: '16px',
-              color: '#666',
-              lineHeight: '1.5'
-            }}>
-              This will save the form. Customer link is in dashboard.
-            </p>
-            <div style={{
-              display: 'flex',
-              gap: '12px',
-              justifyContent: 'flex-end'
-            }}>
-              <button
-                onClick={() => setShowConfirmDialog(false)}
-                style={{
-                  padding: '10px 24px',
-                  fontSize: '16px',
-                  fontWeight: '500',
-                  color: '#666',
-                  backgroundColor: '#f5f5f5',
-                  border: 'none',
-                  borderRadius: '8px',
-                  cursor: 'pointer',
-                  transition: 'background-color 0.2s'
-                }}
-                onMouseOver={(e) => e.currentTarget.style.backgroundColor = '#e0e0e0'}
-                onMouseOut={(e) => e.currentTarget.style.backgroundColor = '#f5f5f5'}
-              >
-                Cancel
-              </button>
-              <button
-                onClick={handleConfirmSend}
-                style={{
-                  padding: '10px 24px',
-                  fontSize: '16px',
-                  fontWeight: '600',
-                  color: 'white',
-                  backgroundColor: '#1a73e8',
-                  border: 'none',
-                  borderRadius: '8px',
-                  cursor: 'pointer',
-                  transition: 'background-color 0.2s'
-                }}
-                onMouseOver={(e) => e.currentTarget.style.backgroundColor = '#1557b0'}
-                onMouseOut={(e) => e.currentTarget.style.backgroundColor = '#1a73e8'}
-              >
-                Save & Generate Link
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
+      <header className="agreement-header">
+        <Link to={dashboard}><FiArrowLeft aria-hidden /> Registrations</Link>
+        <h1>Charter agreement</h1>
+        <span role="status">{completed ? 'Submitted' : dirty ? 'Unsaved changes' : status === 'sent' ?
+          (emailed ? 'Emailed' : 'Link ready') : id ? 'Draft saved' : 'New draft'}</span>
+      </header>
+      {completed && id && <p>
+        <Link to={`${dashboard}&registration=${encodeURIComponent(id)}`}>View guest answers and invoice</Link>
+      </p>}
+      {status === 'sent' && id && !dirty &&
+        <GuestLink id={id} token={token} email={originalEmail} fields={savedFields} emailed={emailed}
+          preview={params.get('preview') === 'email'} onClose={() => setParams({}, { replace: true })} onSent={() => setEmailed(true)} />}
 
-      <div className="editor-header">
-        <h1>{isEditing ? 'Edit Charter Registration Form' : 'Create Charter Registration Form'}</h1>
-        {formStatus === 'completed' && (
-          <div className="completed-badge" style={{
-            background: '#4CAF50',
-            color: 'white',
-            padding: '8px 16px',
-            borderRadius: '4px',
-            fontSize: '14px',
-            fontWeight: 'bold',
-            marginLeft: '16px'
-          }}>
-            ✅ Form Completed by Guest
+      <form autoComplete="off" onSubmit={e => { e.preventDefault(); if (editing) openReview(); }}>
+        <fieldset disabled={disabled} aria-labelledby="lead-heading">
+          <div className="agreement-heading">
+            <h2 id="lead-heading"><FiUser aria-hidden /> Lead guest</h2>
+            <button type="button" aria-expanded={showContact} onClick={() => setShowContact(!showContact)}>
+              Optional details <FiChevronDown aria-hidden />
+            </button>
           </div>
-        )}
-        <div className="header-actions">
-          <button onClick={() => navigate('/admin/dashboard')} className="btn-secondary">
-            Back to Dashboard
-          </button>
-        </div>
-      </div>
-      
-      {formStatus === 'completed' && (
-        <div className="guest-data-summary" style={{
-          background: '#f0f7ff',
-          border: '2px solid #4CAF50',
-          borderRadius: '8px',
-          padding: '20px',
-          marginBottom: '20px'
-        }}>
-          <h3 style={{ marginTop: 0, color: '#4CAF50' }}>✅ Guest Submission Summary</h3>
-          {Object.keys(guestData).length === 0 ? (
-            <p style={{ color: '#ff6b6b' }}>⚠️ No guest data found. The form may not have been submitted correctly.</p>
-          ) : (
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(250px, 1fr))', gap: '12px' }}>
-              {guestData.fullName && <p><strong>Full Name:</strong> {guestData.fullName}</p>}
-              {guestData.phone && <p><strong>Phone:</strong> {guestData.phone}</p>}
-              {guestData.email && <p><strong>Email:</strong> {guestData.email}</p>}
-              {guestData.address && <p><strong>Address:</strong> {guestData.address}</p>}
-              {guestData.charterType && <p><strong>Charter Type:</strong> {guestData.charterType}</p>}
-              {guestData.experience && <p><strong>Sailing Experience:</strong> {guestData.experience}</p>}
-              {guestData.nonSlip !== undefined && <p><strong>Non-slip Shoes:</strong> {guestData.nonSlip ? 'Yes' : 'No'}</p>}
-              {guestData.allergies && <p><strong>Allergies:</strong> {guestData.allergies}</p>}
-              {guestData.medical && <p><strong>Medical Notes:</strong> {guestData.medical}</p>}
-              {guestData.emgName && <p><strong>Emergency Contact Name:</strong> {guestData.emgName}</p>}
-              {guestData.emgPhone && <p><strong>Emergency Contact Phone:</strong> {guestData.emgPhone}</p>}
-              {guestData.emgRelation && <p><strong>Emergency Contact Relation:</strong> {guestData.emgRelation}</p>}
-              {guestData.agreePolicies !== undefined && <p><strong>Agreed to Policies:</strong> {guestData.agreePolicies ? 'Yes' : 'No'}</p>}
-              {guestData.agreeWaiver !== undefined && <p><strong>Agreed to Waiver:</strong> {guestData.agreeWaiver ? 'Yes' : 'No'}</p>}
-              {guestData.photoConsent !== undefined && <p><strong>Photo Consent:</strong> {guestData.photoConsent ? 'Yes' : 'No'}</p>}
-              {guestData.signature && <p><strong>Signature:</strong> {guestData.signature}</p>}
-              {guestData.notes && <p><strong>Special Requests/Notes:</strong> {guestData.notes}</p>}
-            </div>
-          )}
-          <div style={{ marginTop: '16px', padding: '12px', background: '#fff', borderRadius: '4px', fontSize: '12px', color: '#666' }}>
-            <strong>Debug Info:</strong> Guest data keys: {Object.keys(guestData).join(', ') || 'None'}
+          <div className="agreement-row agreement-contact">
+            {field('fullName', 'Full name')}
+            {field('email', 'Email', 'email')}
+            {field('phone', 'Phone', 'tel')}
           </div>
-        </div>
-      )}
+          {showContact && <div className="agreement-row agreement-address">
+            {field('preferredName', 'Preferred name')}
+            {field('address', 'Mailing address')}
+          </div>}
+        </fieldset>
 
-      <div className="editor-controls">
-        <p className="help-text">
-          Fill in the captain fields below. Anything you enter here will be pre-filled and read-only for the customer.
-        </p>
-      </div>
-
-      <form className="charter-form" onSubmit={(e) => e.preventDefault()}>
-        {/* Charter Details Section */}
-        <fieldset className="form-section">
-          <legend>Charter Details</legend>
-          <div className="form-grid">
-            <div className="form-group">
-              <label>Charter Start Date *</label>
-              <input
-                type="date"
-                value={formData.charterStartDate}
-                onChange={(e) => handleChange('charterStartDate', e.target.value)}
-                required
-              />
-            </div>
-            <div className="form-group">
-              <label>Charter Start Time *</label>
-              <input
-                type="time"
-                value={formData.charterStartTime}
-                onChange={(e) => handleChange('charterStartTime', e.target.value)}
-                required
-              />
-            </div>
-            <div className="form-group">
-              <label>Charter End Date *</label>
-              <input
-                type="date"
-                value={formData.charterEndDate}
-                onChange={(e) => handleChange('charterEndDate', e.target.value)}
-                required
-              />
-            </div>
-            <div className="form-group">
-              <label>Charter End Time *</label>
-              <input
-                type="time"
-                value={formData.charterEndTime}
-                onChange={(e) => handleChange('charterEndTime', e.target.value)}
-                required
-              />
-            </div>
-            <div className="form-group">
-              <label>Charter Type *</label>
-              <select
-                value={formData.charterType}
-                onChange={(e) => handleChange('charterType', e.target.value)}
-                required
-              >
-                <option value="">Select...</option>
-                <option>Sunset Sail</option>
-                <option>Half-Day</option>
-                <option>Full-Day</option>
-                <option>Private Lesson / Coaching</option>
-                <option>Special Event</option>
-                <option>Custom</option>
+        <fieldset disabled={disabled} aria-labelledby="trip-heading">
+          <div className="agreement-heading">
+            <h2 id="trip-heading"><FiCalendar aria-hidden /> Itinerary</h2>
+            <span>Marina local time</span>
+          </div>
+          <div className="agreement-row agreement-trip">
+            <label>Charter type
+              <select id="charterType" value={formData.charterType} required onChange={e => handleChange('charterType', e.target.value)}>
+                <option value="">Select type</option>
+                {charterTypes.map(type => <option key={type}>{type}</option>)}
               </select>
-            </div>
-            <div className="form-group">
-              <label>Number of Guests *</label>
-              <input
-                type="number"
-                value={formData.partySize}
-                onChange={(e) => handleChange('partySize', parseInt(e.target.value) || 1)}
-                min="1"
-                max="14"
-                required
-              />
-            </div>
-            <div className="form-group full-width">
-              <label>Location *</label>
-              <input
-                type="text"
-                id="location-input"
-                value={formData.location}
-                onChange={(e) => handleChange('location', e.target.value)}
-                placeholder="Marina name, dock number, address, etc."
-                required
-              />
-            </div>
+            </label>
+            <label>Guests
+              <select id="partySize" value={formData.partySize} required onChange={e => handleChange('partySize', Number(e.target.value))}>
+                {Array.from({ length: 14 }, (_, i) => <option key={i}>{i + 1}</option>)}
+              </select>
+            </label>
+            {field('location', 'Meeting location', 'text', 'Marina, dock or address')}
+          </div>
+          <div className="agreement-row agreement-dates">
+            {field('charterStartDate', 'Start date', 'date')}
+            {field('charterStartTime', 'Start time', 'time')}
+            {field('charterEndDate', 'End date', 'date')}
+            {field('charterEndTime', 'End time', 'time')}
+            <label className="agreement-time-zone">Marina time zone
+              <select value={formData.timeZone} onChange={e => handleChange('timeZone', e.target.value)}>
+                {timeZones.map(zone => <option key={zone}>{zone}</option>)}
+              </select>
+            </label>
+          </div>
+          {formData.charterType === 'Six-Day' && <p className="boarding-note">{checkInNote}</p>}
+        </fieldset>
+
+        <fieldset disabled={disabled} aria-labelledby="vessel-heading">
+          <div className="agreement-heading">
+            <h2 id="vessel-heading"><FiAnchor aria-hidden /> Vessel & agreement</h2>
+          </div>
+          <div className="agreement-row agreement-vessel">
+            {field('yachtName', 'Yacht name', 'text', 'e.g. Paire De Jaques')}
+            {field('yachtModel', 'Yacht model', 'text', 'e.g. Isla 40')}
+          </div>
+          <div className="agreement-row agreement-terms">
+            {field('chartererName', 'Charterer')}
+            {field('companyName', 'Company')}
+            {field('agreementDateText', 'Agreement date', 'date')}
           </div>
         </fieldset>
 
-        {/* Lead Guest Section */}
-        <fieldset className="form-section">
-          <legend>Lead Guest (Primary Contact)</legend>
-          <div className="form-grid">
-            <div className="form-group">
-              <label>Full Name *</label>
-              <input
-                type="text"
-                value={formData.fullName}
-                onChange={(e) => handleChange('fullName', e.target.value)}
-                required
-              />
-            </div>
-            <div className="form-group">
-              <label>Preferred Name</label>
-              <input
-                type="text"
-                value={formData.preferredName}
-                onChange={(e) => handleChange('preferredName', e.target.value)}
-              />
-            </div>
-            <div className="form-group">
-              <label>Email *</label>
-              <input
-                type="email"
-                value={formData.email}
-                onChange={(e) => handleChange('email', e.target.value)}
-                required
-              />
-            </div>
-            <div className="form-group">
-              <label>Phone *</label>
-              <input
-                type="tel"
-                value={formData.phone}
-                onChange={(e) => handleChange('phone', e.target.value)}
-                required
-              />
-            </div>
-            <div className="form-group full-width">
-              <label>Mailing Address</label>
-              <input
-                type="text"
-                value={formData.address}
-                onChange={(e) => handleChange('address', e.target.value)}
-                placeholder="Enter your mailing address"
-              />
-            </div>
+        <fieldset disabled={disabled} aria-labelledby="pricing-heading">
+          <div className="agreement-heading">
+            <h2 id="pricing-heading"><FiDollarSign aria-hidden /> Pricing (USD)</h2>
+            <button type="button" aria-expanded={showExtras} onClick={() => setShowExtras(!showExtras)}>
+              Add-ons{extras.length > 0 && ` (${extras.length})`} <FiChevronDown aria-hidden />
+            </button>
           </div>
+          <div className="agreement-row agreement-prices">
+            <PriceInput id="charterFee" label="Charter fee" amount={formData.charterFee} onChange={v => handleChange('charterFee', v)} />
+            <PriceInput id="depositDue" label="Deposit due" amount={formData.depositDue} onChange={v => handleChange('depositDue', v)} />
+            <PriceInput id="otherAdditions" label="Other charges" amount={formData.otherAdditions} onChange={v => handleChange('otherAdditions', v)} />
+          </div>
+          {showExtras && <div className="agreement-extras">
+            <p>Choose equipment or services. Leave the price at $0 if included.</p>
+            <div>
+              {addOnKeys.map(key => (
+                <button key={key} type="button" aria-pressed={key in formData.addOns} onClick={() => {
+                  const next = { ...formData.addOns };
+                  if (key in next) delete next[key];
+                  else next[key] = 0;
+                  handleChange('addOns', next);
+                }}>{addOnLabels[key]}</button>
+              ))}
+            </div>
+          </div>}
+          {extras.length > 0 && <div className="agreement-row agreement-extra-prices">
+            {extras.map(key => <PriceInput key={key} id={key} label={addOnLabels[key]} amount={formData.addOns[key] ?? 0}
+              onChange={amount => handleChange('addOns', { ...formData.addOns, [key]: amount })} />)}
+          </div>}
         </fieldset>
 
-        {/* Charter Agreement Section - Captain Fields */}
-        <fieldset className="form-section captain-section">
-          <legend>Charter Agreement (Captain Fields)</legend>
-          <div className="form-grid">
-            <div className="form-group">
-              <label>Agreement Date *</label>
-              <input
-                type="date"
-                value={formData.agreementDateText}
-                onChange={(e) => handleChange('agreementDateText', e.target.value)}
-                required
-              />
-            </div>
-            <div className="form-group">
-              <label>Charterer Name *</label>
-              <input
-                type="text"
-                value={formData.chartererName}
-                onChange={(e) => handleChange('chartererName', e.target.value)}
-                required
-              />
-            </div>
-            <div className="form-group">
-              <label>Company *</label>
-              <input
-                type="text"
-                value={formData.companyName}
-                onChange={(e) => handleChange('companyName', e.target.value)}
-                required
-              />
-            </div>
-            <div className="form-group">
-              <label>Yacht Model *</label>
-              <input
-                type="text"
-                value={formData.yachtModel}
-                onChange={(e) => handleChange('yachtModel', e.target.value)}
-                placeholder="e.g., Isla 40"
-                required
-              />
-            </div>
-            <div className="form-group">
-              <label>Yacht Name *</label>
-              <input
-                type="text"
-                value={formData.yachtName}
-                onChange={(e) => handleChange('yachtName', e.target.value)}
-                placeholder="e.g., Paire De Jaques"
-                required
-              />
-            </div>
-            <div className="form-group">
-              <label>Charter Fee</label>
-              <input
-                type="number"
-                step="0.01"
-                value={formData.charterFee || ''}
-                onChange={(e) => handleNumberChange('charterFee', e.target.value)}
-              />
-            </div>
-            <div className="form-group">
-              <label>Deposit Due</label>
-              <input
-                type="number"
-                step="0.01"
-                value={formData.depositDue || ''}
-                onChange={(e) => handleNumberChange('depositDue', e.target.value)}
-              />
-            </div>
-            <div className="form-group">
-              <label>Other Additions</label>
-              <input
-                type="number"
-                step="0.01"
-                value={formData.otherAdditions || ''}
-                onChange={(e) => handleNumberChange('otherAdditions', e.target.value)}
-                placeholder="e.g., 100"
-              />
-            </div>
-            <div className="form-group">
-              <label>Total Amount (auto)</label>
-              <input
-                type="number"
-                step="0.01"
-                value={formData.totalAmount}
-                readOnly
-                className="readonly"
-              />
-            </div>
-            <div className="form-group">
-              <label>Balance Due (auto)</label>
-              <input
-                type="number"
-                step="0.01"
-                value={formData.balanceDue}
-                readOnly
-                className="readonly"
-              />
-            </div>
+        <footer className="agreement-bar">
+          {error && <p role="alert">{error}</p>}
+          <div className="agreement-totals">
+            <div>Total<strong>{money(totalAmount)}</strong></div>
+            <div>After deposit<strong>{money(balanceDue)}</strong></div>
           </div>
-        </fieldset>
+          {editing && <div className="agreement-actions">
+            {status === 'draft' && <button type="button" className="agreement-secondary" disabled={disabled} onClick={() => save('draft')}>
+              {saving === 'draft' ? 'Saving…' : 'Save draft'}
+            </button>}
+            <button type="submit" disabled={disabled}>
+              {status === 'sent' ? 'Review changes' : 'Review agreement'} <FiArrowRight aria-hidden />
+            </button>
+          </div>}
+        </footer>
+      </form>
 
-        <div className="form-actions">
-          <button onClick={handleSave} className="btn-save" disabled={saving}>
-            {saving ? 'Saving...' : 'Save Draft'}
+      <dialog ref={review} className="agreement-review" aria-labelledby="review-heading"
+        onCancel={e => { if (saving) e.preventDefault(); }}>
+        <div className="agreement-heading">
+          <h2 id="review-heading">Review agreement</h2>
+          <button type="button" disabled={disabled} onClick={() => review.current?.close()} aria-label="Back to editing"><FiX aria-hidden /></button>
+        </div>
+        <div className="agreement-recipient">
+          <strong>{formData.fullName}</strong>
+          <span>{formData.email} · {formData.phone}</span>
+        </div>
+        <dl>
+          <div><dt>Charter</dt><dd>{formData.charterType} · {formData.partySize} {formData.partySize === 1 ? 'guest' : 'guests'}</dd></div>
+          <div><dt>Starts</dt><dd>{formatDate(formData.charterStartDate)} · {formatTime(formData.charterStartTime)}</dd></div>
+          <div><dt>Ends</dt><dd>{formatDate(formData.charterEndDate)} · {formatTime(formData.charterEndTime)}</dd></div>
+          <div><dt>Meet at</dt><dd>{formData.location}</dd></div>
+          <div><dt>Vessel</dt><dd>{formData.yachtName} · {formData.yachtModel}</dd></div>
+          <div><dt>Agreement</dt><dd>{formData.chartererName} · {formData.companyName}<br />{formatDate(formData.agreementDateText)}</dd></div>
+        </dl>
+        <dl>
+          {priceLines(formData).map(line => <div key={line.label}><dt>{line.label}</dt><dd>{money(line.amount)}</dd></div>)}
+          <div><dt>Total</dt><dd>{money(totalAmount)}</dd></div>
+          <div><dt>Deposit due</dt><dd>{money(formData.depositDue)}</dd></div>
+          <div><dt>After deposit</dt><dd>{money(balanceDue)}</dd></div>
+        </dl>
+        <p>{emailChanged ? 'Saving closes the old link and creates a new one.' :
+          status === 'sent' ? 'Saving updates the existing link.' : 'Creating a link reserves this time on your schedule.'}
+          {' '}No email is sent until you approve the preview.</p>
+        <div className="agreement-actions">
+          <button className="agreement-secondary" disabled={disabled} onClick={() => save('link')}>
+            {saving === 'link' ? 'Saving…' : status === 'sent' ? 'Save without email' : 'Create link only'}
           </button>
-          <button onClick={handleSendToCustomer} className="btn-send" disabled={saving}>
-            {saving ? 'Saving...' : 'Save & Generate Customer Link'}
+          <button disabled={disabled} onClick={() => save('preview')}>
+            <FiMail aria-hidden /> {saving === 'preview' ? 'Preparing…' : status === 'sent' ? 'Save & preview email' : 'Create link & preview email'}
           </button>
         </div>
-      </form>
+      </dialog>
     </div>
   );
-};
-
-export default CharterFormEditor;
-
+}

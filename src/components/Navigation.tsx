@@ -1,126 +1,99 @@
-import { useState, useEffect, useRef } from 'react';
-import { Link, useLocation } from 'react-router-dom';
+import { useEffect, useRef, useState } from 'react';
+import { Link, NavLink, useLocation } from 'react-router-dom';
+import { LuArrowUpRight, LuChevronDown, LuMenu, LuX } from 'react-icons/lu';
+import navLens from './nav-lens.svg?inline';
 import './Navigation.css';
 
+const sailingLinks = [
+  ['/sailing', 'Sailing overview'],
+  ['/charters', 'Charters'],
+  ['/lessons', 'Lessons'],
+  ['/deliveries', 'Boat deliveries'],
+];
+
 const Navigation = () => {
-  const location = useLocation();
-  const [isMenuOpen, setIsMenuOpen] = useState(false);
-  const [scrolled, setScrolled] = useState(false);
-  const [sailingDropdownOpen, setSailingDropdownOpen] = useState(false);
-  const dropdownRef = useRef<HTMLLIElement>(null);
+  const { pathname } = useLocation();
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [sailingOpen, setSailingOpen] = useState(false);
+  const nav = useRef<HTMLElement>(null);
+  const menuButton = useRef<HTMLButtonElement>(null);
+  const sailingButton = useRef<HTMLButtonElement>(null);
 
-  const navItems = [
-    { path: '/', label: 'Welcome' },
-    { path: '/about', label: 'About Me' },
-    { path: '/leadership', label: 'Leadership' },
-    { path: '/wellness', label: 'Wellness' },
-    { path: '/blog', label: 'Blog & Stories' },
-  ];
-
-  const sailingSubItems = [
-    { path: '/sailing', label: 'Sailing' },
-    { path: '/charters', label: 'Charters' },
-    { path: '/lessons', label: 'Lessons' },
-    { path: '/deliveries', label: 'Deliveries' },
-  ];
+  function close() {
+    setMenuOpen(false);
+    setSailingOpen(false);
+  }
 
   useEffect(() => {
-    const handleClickOutside = (event: MouseEvent) => {
-      if (dropdownRef.current && !dropdownRef.current.contains(event.target as Node)) {
-        setSailingDropdownOpen(false);
+    if (!menuOpen && !sailingOpen) return;
+    function outside(event: Event) {
+      if (!nav.current?.contains(event.target as Node)) close();
+    }
+    function escape(event: KeyboardEvent) {
+      if (event.key !== 'Escape') return;
+      if (sailingOpen) {
+        setSailingOpen(false);
+        sailingButton.current?.focus();
+      } else {
+        close();
+        menuButton.current?.focus();
       }
+    }
+    const mobile = matchMedia('(max-width: 759px)');
+    mobile.addEventListener('change', close);
+    document.addEventListener('pointerdown', outside);
+    document.addEventListener('focusin', outside);
+    document.addEventListener('keydown', escape);
+    return () => {
+      mobile.removeEventListener('change', close);
+      document.removeEventListener('pointerdown', outside);
+      document.removeEventListener('focusin', outside);
+      document.removeEventListener('keydown', escape);
     };
-
-    document.addEventListener('mousedown', handleClickOutside);
-    return () => document.removeEventListener('mousedown', handleClickOutside);
-  }, []);
-
-  const toggleMenu = () => {
-    setIsMenuOpen(!isMenuOpen);
-  };
-
-  const closeMenu = () => {
-    setIsMenuOpen(false);
-  };
-
-  useEffect(() => {
-    const handleScroll = () => {
-      setScrolled(window.scrollY > 10);
-    };
-
-    handleScroll();
-    window.addEventListener('scroll', handleScroll);
-    return () => window.removeEventListener('scroll', handleScroll);
-  }, []);
+  }, [menuOpen, sailingOpen]);
 
   return (
-    <>
-      <nav className={`navigation ${scrolled ? 'navigation-scrolled' : ''}`}>
-        <div className="nav-container">
-          <Link to="/" className="logo" onClick={closeMenu}>
-            <img src="/logo.avif" alt="Smart Living Logo" className="logo-img" />
-          </Link>
-          <button 
-            className={`hamburger ${isMenuOpen ? 'active' : ''}`}
-            onClick={toggleMenu}
-            aria-label="Toggle menu"
-          >
-            <span></span>
-            <span></span>
-            <span></span>
+    <nav ref={nav} className="site-nav" aria-label="Main">
+      <svg aria-hidden="true" width="0" height="0" style={{ position: 'absolute' }}>
+        <filter id="nav-refraction" x="0" y="0" width="100%" height="100%" colorInterpolationFilters="sRGB">
+          <feImage href={navLens} preserveAspectRatio="none" result="lens" />
+          <feDisplacementMap in="SourceGraphic" in2="lens" scale="22" xChannelSelector="R" yChannelSelector="G" />
+        </filter>
+      </svg>
+      <Link to="/" onClick={close} className="site-brand">
+        <img src="/logo.avif" alt="Smart Living home" />
+      </Link>
+      <button className="menu-toggle" ref={menuButton} aria-expanded={menuOpen}
+        aria-controls="site-links" aria-label={menuOpen ? 'Close menu' : 'Open menu'}
+        onClick={() => menuOpen ? close() : setMenuOpen(true)}>
+        {menuOpen ? <LuX /> : <LuMenu />}
+      </button>
+      <div className={`site-links${menuOpen ? ' open' : ''}`} id="site-links">
+        <NavLink to="/" onClick={close}>Home</NavLink>
+        <NavLink to="/about" onClick={close}>About</NavLink>
+        <div className="sailing-nav" onBlur={event => {
+          if (event.relatedTarget && !event.currentTarget.contains(event.relatedTarget)) setSailingOpen(false);
+        }}>
+          <button ref={sailingButton} aria-expanded={sailingOpen} aria-controls="sailing-links"
+            className={sailingLinks.some(([path]) => path === pathname) ? 'active' : ''}
+            onClick={() => setSailingOpen(!sailingOpen)}>
+            Sailing <LuChevronDown aria-hidden="true" />
           </button>
-          <ul className={`nav-menu ${isMenuOpen ? 'open' : ''}`}>
-            {navItems.map((item) => (
-              <li key={item.path}>
-                <Link
-                  to={item.path}
-                  className={location.pathname === item.path ? 'active' : ''}
-                  onClick={closeMenu}
-                >
-                  {item.label}
-                </Link>
-              </li>
+          <div id="sailing-links" hidden={!sailingOpen}>
+            {sailingLinks.map(([to, label]) => (
+              <NavLink key={to} to={to} onClick={close}>{label}</NavLink>
             ))}
-            <li 
-              ref={dropdownRef}
-              className="nav-dropdown"
-              onMouseEnter={() => !window.matchMedia('(max-width: 968px)').matches && setSailingDropdownOpen(true)}
-              onMouseLeave={() => !window.matchMedia('(max-width: 968px)').matches && setSailingDropdownOpen(false)}
-            >
-              <span 
-                className={`nav-dropdown-toggle ${['/sailing', '/charters', '/lessons', '/deliveries'].includes(location.pathname) ? 'active' : ''}`}
-                onClick={(e) => {
-                  if (window.matchMedia('(max-width: 968px)').matches) {
-                    e.preventDefault();
-                    setSailingDropdownOpen(!sailingDropdownOpen);
-                  }
-                }}
-              >
-                Sailing
-              </span>
-              <ul className={`nav-dropdown-menu ${sailingDropdownOpen ? 'open' : ''}`}>
-                {sailingSubItems.map((item) => (
-                  <li key={item.path}>
-                    <Link
-                      to={item.path}
-                      className={location.pathname === item.path ? 'active' : ''}
-                      onClick={() => {
-                        setSailingDropdownOpen(false);
-                        closeMenu();
-                      }}
-                    >
-                      {item.label}
-                    </Link>
-                  </li>
-                ))}
-              </ul>
-            </li>
-          </ul>
+          </div>
         </div>
-      </nav>
-    </>
+        <NavLink to="/leadership" onClick={close}>Leadership</NavLink>
+        <NavLink to="/wellness" onClick={close}>Wellness</NavLink>
+        <NavLink to="/blog" onClick={close}><span>Blog<span className="blog-label-extra"> &amp; Stories</span></span></NavLink>
+      </div>
+      <Link className="nav-connect" to="/connect" onClick={close}>
+        Connect <LuArrowUpRight aria-hidden="true" />
+      </Link>
+    </nav>
   );
 };
 
 export default Navigation;
-

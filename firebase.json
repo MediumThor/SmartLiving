@@ -1,0 +1,15 @@
+{
+  "firestore": {
+    "rules": "charter-access.rules"
+  },
+  "emulators": {
+    "firestore": { "host": "127.0.0.1", "port": 18084 }
+  },
+  "functions": [
+    {
+      "source": "functions",
+      "codebase": "smart-living-charters",
+      "ignore": ["node_modules", ".git", "*.test.js", "*.local", "*.log"]
+    }
+  ]
+}

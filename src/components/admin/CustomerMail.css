@@ -1,0 +1,50 @@
+.customer-mail {
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+  margin: 16px 0;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+section.customer-mail {
+  padding: 18px;
+  border-radius: 14px;
+  background: var(--paper);
+  border: 1px solid #d0e2eb;
+}
+.customer-mail > div { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+.customer-mail > strong, section.customer-mail :is(button, a) { display: inline-flex; gap: 7px; align-items: center; }
+section.customer-mail p { color: var(--muted); font-size: 14px; line-height: 1.5; }
+section.customer-mail :is(button, a) { font-size: 14px; font-weight: 600; padding: 10px 12px; border-radius: 8px; }
+section.customer-mail button:first-child { background: #08756e; color: white; }
+section.customer-mail button:first-child:hover { background: #045d59; }
+section.customer-mail button + button { background: white; border: 1px solid #ccdce2; color: #075e59; }
+section.customer-mail button + button:hover { background: #e1f2ef; color: #075e59; }
+section.customer-mail a { text-decoration: none; }
+section.customer-mail a:hover { text-decoration: underline; }
+.customer-mail :is(input, textarea) {
+  display: block;
+  width: 100%;
+  min-width: 0;
+  padding: 10px;
+  font: inherit;
+  background: white;
+  color: var(--ink);
+  border: 1px solid #adc4cf;
+  border-radius: 8px;
+}
+.customer-mail button, .charter-form-editor button {
+  font: inherit;
+  font-weight: 600;
+  text-transform: none;
+  letter-spacing: normal;
+  justify-self: start;
+  border-radius: 10px;
+  background: var(--accent);
+  padding: 10px 16px;
+}
+.customer-mail button + button, .charter-form-editor :is(.btn-save, .btn-secondary) { background: var(--muted); }
+.customer-mail button:hover, .charter-form-editor button:hover { background: var(--ink); }
+.customer-mail a { text-decoration: underline; color: var(--accent); }
+.customer-mail span:empty { display: none; }
+.customer-mail span { font-weight: 600; }

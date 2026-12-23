@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 70" preserveAspectRatio="none">
+  <!-- Red moves the sample horizontally, green vertically. 128 is neutral. -->
+  <linearGradient id="rim" x2="0" y2="1">
+    <stop stop-color="#b0ff00"/>
+    <stop offset=".08" stop-color="#94ae00"/>
+    <stop offset=".26" stop-color="#808000"/>
+    <stop offset=".74" stop-color="#808000"/>
+    <stop offset=".92" stop-color="#6c5200"/>
+    <stop offset="1" stop-color="#500000"/>
+  </linearGradient>
+  <linearGradient id="ends">
+    <stop stop-color="#ff8000"/>
+    <stop offset=".035" stop-color="#ff8000" stop-opacity="0"/>
+    <stop offset=".965" stop-color="#008000" stop-opacity="0"/>
+    <stop offset="1" stop-color="#008000"/>
+  </linearGradient>
+  <path fill="url(#rim)" d="M0 0h1000v70H0z"/>
+  <path fill="url(#ends)" d="M0 0h1000v70H0z"/>
+</svg>

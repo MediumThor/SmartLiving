@@ -1,382 +1,135 @@
 import { useState, useEffect } from 'react';
-import { useParams, useSearchParams } from 'react-router-dom';
-import { doc, getDoc, setDoc, serverTimestamp } from 'firebase/firestore';
-import { db } from '../config/firebase';
+import { useParams, useLocation } from 'react-router-dom';
+import { getFunctions, httpsCallable } from 'firebase/functions';
+import { checkInNote, formatDate, formatTime, money, priceLines } from '../charter';
+import type { AgreementFields } from '../charter';
 import './CharterGuestForm.css';
 
-interface FormData {
-  [key: string]: any;
+type Agreement = { lockedFields: AgreementFields; revision: string };
+const emptyGuest = {
+  fullName: '', email: '', phone: '', address: '', allergies: '', medical: '', experience: '',
+  emgName: '', emgPhone: '', emgRelation: '', agreePolicies: false, agreeWaiver: false,
+  photoConsent: false, guests: [] as string[], notes: '',
+};
+
+export default function CharterGuestForm() {
+  const { pathname, hash } = useLocation();
+  return <Registration key={pathname + hash} />;
 }
 
-const CharterGuestForm = () => {
-  const { id } = useParams<{ id: string }>();
-  const [searchParams] = useSearchParams();
-  const [lockedFields, setLockedFields] = useState<FormData>({});
-  const [formData, setFormData] = useState<FormData>({ guests: ['', '', '', ''] });
-  const [loading, setLoading] = useState(true);
+function Registration() {
+  const { id } = useParams();
+  const { hash, search } = useLocation();
+  const token = hash.slice(1);
+  const [agreement, setAgreement] = useState<Agreement>();
+  const [formData, setFormData] = useState(emptyGuest);
+  const [failed, setFailed] = useState(false);
+  const [error, setError] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [submitted, setSubmitted] = useState(false);
-  const [hasPrinted, setHasPrinted] = useState(false);
   const [termsOpen, setTermsOpen] = useState(false);
   const [waiverOpen, setWaiverOpen] = useState(false);
 
   useEffect(() => {
-    loadForm();
-  }, [id]);
+    let active = true;
+    const load = httpsCallable<{ id?: string; token: string }, Agreement>(getFunctions(), 'openAgreement');
+    load({ id, token }).then(({ data }) => {
+      if (!active) return;
+      const fields = data.lockedFields;
+      setFormData({
+        ...emptyGuest, fullName: fields.fullName || fields.chartererName || '',
+        email: fields.email || '', phone: fields.phone || '', address: fields.address || '',
+      });
+      setAgreement(data);
+    }).catch(() => { if (active) setFailed(true); });
+    return () => { active = false; };
+  }, [id, token]);
 
-  // Update guests array size when partySize changes
   useEffect(() => {
-    const partySize = lockedFields.partySize || formData.partySize || 1;
-    const numberOfGuests = Math.max(0, partySize - 1);
-    const currentGuests = Array.isArray(formData.guests) ? formData.guests : [];
-    
-    // Only update if array size needs to change
-    if (currentGuests.length !== numberOfGuests) {
-      const updatedGuests = [...currentGuests];
-      // Pad or trim array to match numberOfGuests
-      while (updatedGuests.length < numberOfGuests) {
-        updatedGuests.push('');
-      }
-      if (updatedGuests.length > numberOfGuests) {
-        updatedGuests.length = numberOfGuests;
-      }
-      setFormData(prev => ({ ...prev, guests: updatedGuests }));
+    if (agreement && new URLSearchParams(search).get('print') === '1') window.print();
+  }, [agreement, search]);
+
+  function handleChange<K extends keyof typeof emptyGuest>(key: K, value: typeof emptyGuest[K]) {
+    setFormData(prev => ({ ...prev, [key]: value }));
+  }
+
+  async function handleSubmit(event: React.FormEvent) {
+    event.preventDefault();
+    if (!agreement || submitting) return;
+    if (!formData.fullName.trim() || !formData.emgName.trim()) {
+      setError('Please enter your name and your emergency contact’s name.');
+      return;
     }
-  }, [lockedFields.partySize, formData.partySize]);
-
-
-  // If opened with ?print=1, auto-trigger browser print once the form is loaded
-  useEffect(() => {
-    const shouldPrint = searchParams.get('print') === '1';
-    if (!loading && !submitted && shouldPrint && !hasPrinted) {
-      setHasPrinted(true);
-      window.print();
+    if ([formData.phone, formData.emgPhone].some(phone => phone.replace(/\D/g, '').length < 10)) {
+      setError('Please enter at least 10 digits for both phone numbers.');
+      return;
     }
-  }, [loading, submitted, searchParams, hasPrinted]);
-
-  const loadForm = async () => {
-    if (!id) return;
-    
-    try {
-      const formDoc = await getDoc(doc(db, 'charterRegistrations', id));
-      if (formDoc.exists()) {
-        const data = formDoc.data();
-        const lockedFieldsData = data.lockedFields || {};
-        setLockedFields(lockedFieldsData);
-        const guestData = data.guestData || {};
-        setFormData(prev => ({
-          ...prev,
-          ...guestData,
-          // Pre-fill time fields from lockedFields if not already in guestData
-          charterStartTime: guestData.charterStartTime || lockedFieldsData.charterStartTime || prev.charterStartTime || '',
-          charterEndTime: guestData.charterEndTime || lockedFieldsData.charterEndTime || prev.charterEndTime || '',
-          // Pre-fill phone from lockedFields if not already in guestData
-          phone: guestData.phone || lockedFieldsData.phone || prev.phone || '',
-          // Pre-fill address from lockedFields if not already in guestData
-          address: guestData.address || lockedFieldsData.address || prev.address || '',
-          guests: Array.isArray(guestData.guests) ? guestData.guests : [],
-        }));
-
-        // Pre-fill customer name from locked fields if available
-        if (lockedFieldsData.chartererName && !guestData.fullName) {
-          setFormData(prev => ({
-            ...prev,
-            fullName: lockedFieldsData.chartererName
-          }));
-        }
-      } else {
-        alert('Form not found');
-      }
-    } catch (error) {
-      console.error('Error loading form:', error);
-      alert('Failed to load form');
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  const handleChange = (field: string, value: any) => {
-    setFormData(prev => ({ ...prev, [field]: value }));
-  };
-
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
     setSubmitting(true);
-
+    setError('');
     try {
-      // Validate required fields
-      const validateRequired = (value: any, fieldName: string): string => {
-        const str = String(value || '').trim();
-        if (!str || str === '') {
-          return `${fieldName} is required`;
-        }
-        // Check for placeholder/invalid values
-        const invalidValues = ['none', 'n/a', 'na', 'null', 'undefined', 'none provided'];
-        if (invalidValues.includes(str.toLowerCase())) {
-          return `${fieldName} cannot be "${str}". Please enter a valid value.`;
-        }
-        return '';
-      };
-
-      // Validate phone number format (basic check)
-      const validatePhone = (phone: string, fieldName: string): string => {
-        const cleaned = phone.replace(/\D/g, ''); // Remove non-digits
-        if (cleaned.length < 10) {
-          return `${fieldName} must be a valid phone number (at least 10 digits)`;
-        }
-        return '';
-      };
-
-      // Collect validation errors
-      const errors: string[] = [];
-
-      // Required field validations
-      const fullName = (formData.fullName || '').trim();
-      if (!fullName) {
-        errors.push('Full Name is required');
-      }
-      
-      const phone = (formData.phone || '').trim();
-      const phoneError = validatePhone(phone, 'Phone');
-      if (phoneError) {
-        errors.push(phoneError);
-      }
-
-      const email = (formData.email || lockedFields.email || '').trim();
-      const emailError = validateRequired(email, 'Email');
-      if (emailError) {
-        errors.push(emailError);
-      }
-
-      const experience = (formData.experience || '').trim();
-      if (!experience) {
-        errors.push('Sailing Experience is required');
-      }
-
-      // Emergency Contact validations
-      const emgName = (formData.emgName || '').trim();
-      const emgNameError = validateRequired(emgName, 'Emergency Contact Name');
-      if (emgNameError) {
-        errors.push(emgNameError);
-      }
-
-      const emgPhone = (formData.emgPhone || '').trim();
-      const emgPhoneError = validatePhone(emgPhone, 'Emergency Contact Phone');
-      if (emgPhoneError) {
-        errors.push(emgPhoneError);
-      }
-
-      // Charter details validations
-      if (!formData.charterStartDate && !lockedFields.charterStartDate) {
-        errors.push('Charter Start Date is required');
-      }
-      if (!formData.charterStartTime && !lockedFields.charterStartTime) {
-        errors.push('Charter Start Time is required');
-      }
-      if (!formData.charterEndDate && !lockedFields.charterEndDate) {
-        errors.push('Charter End Date is required');
-      }
-      if (!formData.charterEndTime && !lockedFields.charterEndTime) {
-        errors.push('Charter End Time is required');
-      }
-      if (!formData.charterType && !lockedFields.charterType) {
-        errors.push('Charter Type is required');
-      }
-
-      // Agreements validations
-      if (!formData.agreePolicies) {
-        errors.push('You must agree to the Terms & Conditions');
-      }
-      if (!formData.agreeWaiver) {
-        errors.push('You must agree to the Liability Waiver');
-      }
-
-      // If there are validation errors, show them and stop submission
-      if (errors.length > 0) {
-        alert('Please fix the following errors:\n\n' + errors.join('\n'));
-        setSubmitting(false);
-        return;
-      }
-
-      // Ensure we're saving all form data, explicitly including all fields
-      // Use nullish coalescing to preserve empty strings but use defaults for undefined/null
-      const dataToSave: any = {
-        guestData: {
-          // Lead Guest fields (using validated/trimmed values)
-          fullName: fullName,
-          phone: phone,
-          email: email,
-          address: (formData.address ?? '').trim(),
-          
-          // Safety & Health fields
-          allergies: (formData.allergies ?? '').trim(),
-          medical: (formData.medical ?? '').trim(),
-          experience: experience,
-          nonSlip: formData.nonSlip ?? false,
-          
-          // Emergency Contact fields (using validated/trimmed values)
-          emgName: emgName,
-          emgPhone: emgPhone,
-          emgRelation: (formData.emgRelation ?? '').trim(),
-          
-          // Agreements & Waiver
-          agreePolicies: formData.agreePolicies ?? false,
-          agreeWaiver: formData.agreeWaiver ?? false,
-          photoConsent: formData.photoConsent ?? false,
-          signature: formData.signature ?? '',
-          notes: formData.notes ?? '',
-          
-          // Guest roster
-          guests: Array.isArray(formData.guests)
-            ? formData.guests.map((g: any) => (typeof g === 'string' ? g.trim() : '')).filter(Boolean)
-            : [],
-          
-          // Charter details (use locked fields as fallback)
-          charterType: formData.charterType ?? lockedFields.charterType ?? '',
-          charterStartDate: formData.charterStartDate ?? lockedFields.charterStartDate ?? '',
-          charterStartTime: formData.charterStartTime ?? lockedFields.charterStartTime ?? '',
-          charterEndDate: formData.charterEndDate ?? lockedFields.charterEndDate ?? '',
-          charterEndTime: formData.charterEndTime ?? lockedFields.charterEndTime ?? '',
-          location: formData.location ?? lockedFields.location ?? '',
-          partySize: formData.partySize ?? lockedFields.partySize ?? 1
-        },
-        status: 'completed',
-        updatedAt: serverTimestamp()
-      };
-
-      console.log('Saving guest data:', dataToSave.guestData); // Debug log
-      console.log('Form data state:', formData); // Debug log to see what's in formData
-
-      await setDoc(doc(db, 'charterRegistrations', id!), dataToSave, { merge: true });
-
-      console.log('Form submitted successfully!'); // Debug log
+      await httpsCallable(getFunctions(), 'submitAgreement')({ id, token, revision: agreement.revision, guest: formData });
       setSubmitted(true);
-    } catch (error) {
-      console.error('Error submitting form:', error);
-      alert('Failed to submit form. Please try again.');
+      window.scrollTo({ top: 0, behavior: 'instant' });
+    } catch (err) {
+      const code = (err as { code?: string }).code;
+      setError(code === 'functions/failed-precondition'
+        ? 'This agreement has changed or closed. Reload to review the latest version before submitting.'
+        : code === 'functions/invalid-argument' ? 'Check your contact details, guest names and notes, then try again.'
+        : 'We couldn’t confirm your submission. Please try again or contact Brian.');
     } finally {
       setSubmitting(false);
     }
-  };
-
-  if (loading) {
-    return <div className="loading">Loading form...</div>;
   }
 
-  if (submitted) {
-    return (
-      <div className="charter-guest-form">
-        <div className="success-message">
-          <h2>Thank You!</h2>
-          <p>Your charter registration form has been submitted successfully.</p>
-          <p>We'll be in touch soon to confirm your booking.</p>
-        </div>
+  if (failed || submitted) return (
+    <div className="charter-guest-form">
+      <div className="success-message">
+        <h1>{submitted ? 'Registration received' : 'Agreement unavailable'}</h1>
+        <p>{submitted ? 'Thank you! Brian has your registration and will be in touch to confirm your booking.'
+          : 'This link may be incomplete or already submitted. Try opening the full link again or contact Brian.'}</p>
+        <a href="mailto:healthywealthyandwise@briankendzor.com">Email Brian</a>
       </div>
-    );
-  }
-
+    </div>
+  );
+  if (!agreement) return <div role="status" className="loading">Loading agreement…</div>;
+  const { lockedFields } = agreement;
+  const partySize = lockedFields.partySize || 1;
+  const lines = priceLines(lockedFields);
   return (
     <div className="charter-guest-form">
-      <div className="form-header">
-        <h1>Charter Guest Registration</h1>
-        <p className="form-description">
-          Please complete the form below. Some fields have been pre-filled by the captain and cannot be changed.
-        </p>
-      </div>
-
+      <header className="form-header">
+        <h1>Your charter agreement</h1>
+        <p>Review your trip and price, then complete your registration below.</p>
+      </header>
+      <section className="trip-review">
+        <h2>Charter details</h2>
+        <p>{[lockedFields.charterType, lockedFields.yachtName, lockedFields.yachtModel,
+          `${partySize} ${partySize === 1 ? 'guest' : 'guests'}`].filter(Boolean).join(' · ')}</p>
+        <dl>
+          <div><dt>Start</dt><dd>{formatDate(lockedFields.charterStartDate)} · {formatTime(lockedFields.charterStartTime)}</dd></div>
+          <div><dt>End</dt><dd>{formatDate(lockedFields.charterEndDate)} · {formatTime(lockedFields.charterEndTime)}</dd></div>
+        </dl>
+        <p>{lockedFields.location} · {lockedFields.timeZone || 'Local time'}</p>
+        {lockedFields.charterType === 'Six-Day' && <p className="boarding-note">{checkInNote}</p>}
+        <h2>Pricing <small>USD</small></h2>
+        <dl>
+          {lines.map(({ label, amount }) => <div key={label}><dt>{label}</dt><dd>{amount ? money(amount) : 'Included'}</dd></div>)}
+          <div className="trip-total"><dt>Total</dt><dd>{money(lockedFields.totalAmount ?? 0)}</dd></div>
+          <div><dt>Deposit due</dt><dd>{money(lockedFields.depositDue ?? 0)}</dd></div>
+          <div><dt>Balance after deposit</dt><dd>{money(lockedFields.balanceDue ?? 0)}</dd></div>
+        </dl>
+        <p>{[lockedFields.companyName, lockedFields.chartererName, lockedFields.agreementDateText && formatDate(lockedFields.agreementDateText)].filter(Boolean).join(' · ')}</p>
+        <p>Need a change? <a href="mailto:healthywealthyandwise@briankendzor.com">Email Brian</a> before submitting.</p>
+      </section>
       <form onSubmit={handleSubmit} className="guest-form">
-        {/* Charter Details */}
-        <fieldset className="form-section">
-          <legend>Charter Details</legend>
-          <div className="form-grid">
-            <div className="form-group">
-              <label>Charter Start Date *</label>
-              <input
-                type="date"
-                value={lockedFields.charterStartDate || formData.charterStartDate || ''}
-                onChange={(e) => handleChange('charterStartDate', e.target.value)}
-                disabled={!!lockedFields.charterStartDate}
-                required
-              />
-            </div>
-            <div className="form-group">
-              <label>Charter Start Time *</label>
-              <input
-                type="time"
-                value={lockedFields.charterStartTime || formData.charterStartTime || ''}
-                onChange={(e) => handleChange('charterStartTime', e.target.value)}
-                disabled={!!lockedFields.charterStartTime}
-                required
-              />
-            </div>
-            <div className="form-group">
-              <label>Charter End Date *</label>
-              <input
-                type="date"
-                value={lockedFields.charterEndDate || formData.charterEndDate || ''}
-                onChange={(e) => handleChange('charterEndDate', e.target.value)}
-                disabled={!!lockedFields.charterEndDate}
-                required
-              />
-            </div>
-            <div className="form-group">
-              <label>Charter End Time *</label>
-              <input
-                type="time"
-                value={lockedFields.charterEndTime || formData.charterEndTime || ''}
-                onChange={(e) => handleChange('charterEndTime', e.target.value)}
-                disabled={!!lockedFields.charterEndTime}
-                required
-              />
-            </div>
-            <div className="form-group">
-              <label>Charter Type *</label>
-              <select
-                value={lockedFields.charterType || formData.charterType || ''}
-                onChange={(e) => handleChange('charterType', e.target.value)}
-                disabled={!!lockedFields.charterType}
-                required
-              >
-                <option value="">Select...</option>
-                <option>Sunset Sail</option>
-                <option>Half-Day</option>
-                <option>Full-Day</option>
-                <option>Private Lesson / Coaching</option>
-                <option>Special Event</option>
-                <option>Custom</option>
-              </select>
-            </div>
-            <div className="form-group">
-              <label>Number of Guests *</label>
-              <input
-                type="number"
-                value={lockedFields.partySize || formData.partySize || ''}
-                onChange={(e) => handleChange('partySize', parseInt(e.target.value) || 1)}
-                disabled={!!lockedFields.partySize}
-                min="1"
-                max="14"
-                required
-              />
-            </div>
-            <div className="form-group full-width">
-              <label>Location *</label>
-              <input
-                type="text"
-                value={lockedFields.location || formData.location || ''}
-                disabled={!!lockedFields.location}
-                required
-              />
-            </div>
-          </div>
-        </fieldset>
-
         {/* Lead Guest */}
         <fieldset className="form-section">
           <legend>Lead Guest (Primary Contact)</legend>
           <div className="form-grid">
             <div className="form-group">
-              <label>Full Name *</label>
+              <label htmlFor="fullName">Full Name *</label>
               <input
+                id="fullName"
                 type="text"
                 value={formData.fullName || ''}
                 onChange={(e) => handleChange('fullName', e.target.value)}
@@ -384,8 +137,9 @@ const CharterGuestForm = () => {
               />
             </div>
             <div className="form-group">
-              <label>Email *</label>
+              <label htmlFor="email">Email *</label>
               <input
+                id="email"
                 type="email"
                 value={lockedFields.email || formData.email || ''}
                 onChange={(e) => handleChange('email', e.target.value)}
@@ -394,20 +148,21 @@ const CharterGuestForm = () => {
               />
             </div>
             <div className="form-group">
-              <label>Phone *</label>
+              <label htmlFor="phone">Phone *</label>
               <input
+                id="phone"
                 type="tel"
-                value={lockedFields.phone || formData.phone || ''}
+                value={formData.phone || ''}
                 onChange={(e) => handleChange('phone', e.target.value)}
-                disabled={!!lockedFields.phone}
                 required
               />
             </div>
             <div className="form-group full-width">
-              <label>Mailing Address</label>
+              <label htmlFor="address">Mailing Address</label>
               <input
+                id="address"
                 type="text"
-                value={formData.address || lockedFields.address || ''}
+                value={formData.address || ''}
                 onChange={(e) => handleChange('address', e.target.value)}
                 placeholder="Enter your mailing address"
                 autoComplete="off"
@@ -416,145 +171,51 @@ const CharterGuestForm = () => {
           </div>
         </fieldset>
 
-        {/* Charter Agreement - Show Locked Fields */}
-        {Object.keys(lockedFields).length > 0 && (
-          <fieldset className="form-section locked-section">
-            <legend>Charter Agreement (Pre-filled by Captain)</legend>
-            <div className="locked-notice">
-              The following information has been pre-filled by the captain and cannot be changed.
-            </div>
+        {partySize > 1 && (
+          <fieldset className="form-section">
+            <legend>Additional guests</legend>
+            <p>Include the age of any guest under 18.</p>
             <div className="form-grid">
-              {lockedFields.agreementDateText && (
-                <div className="form-group">
-                  <label>Agreement Date</label>
-                  <input type="date" value={lockedFields.agreementDateText} disabled />
+              {Array.from({ length: partySize - 1 }, (_, index) => (
+                <div key={index} className="form-group">
+                  <label htmlFor={`guest-${index}`}>Guest {index + 2}</label>
+                  <input id={`guest-${index}`} value={formData.guests[index] || ''} maxLength={160}
+                    onChange={e => {
+                      const guests = [...formData.guests];
+                      guests[index] = e.target.value;
+                      handleChange('guests', guests);
+                    }} />
                 </div>
-              )}
-              {lockedFields.companyName && (
-                <div className="form-group">
-                  <label>Company</label>
-                  <input type="text" value={lockedFields.companyName} disabled />
-                </div>
-              )}
-              {lockedFields.yachtModel && (
-                <div className="form-group">
-                  <label>Yacht Model</label>
-                  <input type="text" value={lockedFields.yachtModel} disabled />
-                </div>
-              )}
-              {lockedFields.yachtName && (
-                <div className="form-group">
-                  <label>Yacht Name</label>
-                  <input type="text" value={lockedFields.yachtName} disabled />
-                </div>
-              )}
-              {lockedFields.charterFee && (
-                <div className="form-group">
-                  <label>Charter Fee</label>
-                  <input type="number" step="0.01" value={lockedFields.charterFee} disabled />
-                </div>
-              )}
-              {lockedFields.visarDonation !== undefined && lockedFields.visarDonation !== 0 && (
-                <div className="form-group">
-                  <label>Starlink High-Speed Internet Access</label>
-                  <input type="number" step="0.01" value={lockedFields.visarDonation} disabled />
-                </div>
-              )}
-              {lockedFields.hotel !== undefined && lockedFields.hotel !== 0 && (
-                <div className="form-group">
-                  <label>Stand Up Paddle Boards</label>
-                  <input type="number" step="0.01" value={lockedFields.hotel} disabled />
-                </div>
-              )}
-              {lockedFields.instructorFee !== undefined && lockedFields.instructorFee !== 0 && (
-                <div className="form-group">
-                  <label>ASA Certification Classes</label>
-                  <input type="number" step="0.01" value={lockedFields.instructorFee} disabled />
-                </div>
-              )}
-              {lockedFields.otherAdditions !== undefined && (
-                <div className="form-group">
-                  <label>Other Additions</label>
-                  <input type="number" step="0.01" value={lockedFields.otherAdditions} disabled />
-                </div>
-              )}
-              {lockedFields.totalAmount && (
-                <div className="form-group">
-                  <label><strong>Total Amount</strong></label>
-                  <input type="number" step="0.01" value={lockedFields.totalAmount} disabled className="total-amount" />
-                </div>
-              )}
-              {lockedFields.depositDue && (
-                <div className="form-group">
-                  <label><strong>Deposit Due</strong></label>
-                  <input type="number" step="0.01" value={lockedFields.depositDue} disabled className="deposit-amount" />
-                </div>
-              )}
+              ))}
             </div>
           </fieldset>
         )}
-
-        {/* Guest Roster */}
-        <fieldset className="form-section">
-          <legend>Guest Roster</legend>
-          <p className="form-description">
-            List additional guests (names only). Add age if any guest is a minor.
-          </p>
-          <div className="form-grid">
-            {(() => {
-              // Get party size from formData or lockedFields, default to 1
-              const partySize = lockedFields.partySize || formData.partySize || 1;
-              // Number of additional guests (partySize - 1 for lead guest)
-              const numberOfGuests = Math.max(0, partySize - 1);
-              
-              // Get current guests array, ensuring it's properly sized
-              const currentGuests = Array.isArray(formData.guests) ? formData.guests : [];
-              const guestsArray = currentGuests.length >= numberOfGuests 
-                ? currentGuests.slice(0, numberOfGuests)
-                : [...currentGuests, ...Array(numberOfGuests - currentGuests.length).fill('')];
-              
-              return guestsArray.map((guest, index) => (
-                <div key={index} className="form-group">
-                  <label>Guest {index + 1}</label>
-              <input
-                type="text"
-                    value={guest || ''}
-                onChange={(e) => {
-                      const updatedGuests = [...guestsArray];
-                      updatedGuests[index] = e.target.value;
-                      handleChange('guests', updatedGuests);
-                    }}
-                    placeholder={`Guest ${index + 1} — Full name (Age)`}
-              />
-            </div>
-              ));
-            })()}
-          </div>
-        </fieldset>
-
         {/* Safety & Health */}
         <fieldset className="form-section">
           <legend>Safety & Health</legend>
           <div className="form-grid">
             <div className="form-group full-width">
-              <label>Dietary Restrictions / Allergies</label>
+              <label htmlFor="allergies">Dietary Restrictions / Allergies</label>
               <textarea
+                id="allergies" maxLength={4000}
                 value={formData.allergies || ''}
                 onChange={(e) => handleChange('allergies', e.target.value)}
                 rows={3}
               />
             </div>
             <div className="form-group full-width">
-              <label>Relevant Medical Notes</label>
+              <label htmlFor="medical">Relevant Medical Notes</label>
               <textarea
+                id="medical" maxLength={4000}
                 value={formData.medical || ''}
                 onChange={(e) => handleChange('medical', e.target.value)}
                 rows={3}
               />
             </div>
             <div className="form-group">
-              <label>Sailing Experience *</label>
+              <label htmlFor="experience">Sailing Experience *</label>
               <select
+                id="experience"
                 value={formData.experience || ''}
                 onChange={(e) => handleChange('experience', e.target.value)}
                 required
@@ -575,8 +236,9 @@ const CharterGuestForm = () => {
           <legend>Emergency Contact</legend>
           <div className="form-grid">
             <div className="form-group">
-              <label>Name *</label>
+              <label htmlFor="emgName">Name *</label>
               <input
+                id="emgName"
                 type="text"
                 value={formData.emgName || ''}
                 onChange={(e) => handleChange('emgName', e.target.value)}
@@ -584,8 +246,9 @@ const CharterGuestForm = () => {
               />
             </div>
             <div className="form-group">
-              <label>Phone *</label>
+              <label htmlFor="emgPhone">Phone *</label>
               <input
+                id="emgPhone"
                 type="tel"
                 value={formData.emgPhone || ''}
                 onChange={(e) => handleChange('emgPhone', e.target.value)}
@@ -593,8 +256,9 @@ const CharterGuestForm = () => {
               />
             </div>
             <div className="form-group">
-              <label>Relationship</label>
+              <label htmlFor="emgRelation">Relationship</label>
               <input
+                id="emgRelation"
                 type="text"
                 value={formData.emgRelation || ''}
                 onChange={(e) => handleChange('emgRelation', e.target.value)}
@@ -612,6 +276,7 @@ const CharterGuestForm = () => {
             <button
               type="button"
               className="dropdown-button"
+              aria-expanded={termsOpen}
               onClick={() => setTermsOpen(!termsOpen)}
               style={{
                 width: '100%',
@@ -655,6 +320,7 @@ const CharterGuestForm = () => {
             <button
               type="button"
               className="dropdown-button"
+              aria-expanded={waiverOpen}
               onClick={() => setWaiverOpen(!waiverOpen)}
               style={{
                 width: '100%',
@@ -734,6 +400,7 @@ const CharterGuestForm = () => {
           <legend>Notes / Special Requests</legend>
           <div className="form-group">
             <textarea
+              aria-label="Special requests" maxLength={4000}
               value={formData.notes || ''}
               onChange={(e) => handleChange('notes', e.target.value)}
               rows={4}
@@ -742,15 +409,14 @@ const CharterGuestForm = () => {
           </div>
         </fieldset>
 
+        {error && <p role="alert">{error}</p>}
         <div className="form-actions">
-          <button type="submit" className="btn-submit" disabled={submitting}>
-            {submitting ? 'Submitting...' : 'Submit Registration'}
+          <button type="submit" className="action" disabled={submitting}>
+            {submitting ? 'Submitting...' : 'Submit registration to Brian'}
           </button>
         </div>
       </form>
     </div>
   );
-};
-
-export default CharterGuestForm;
+}
 

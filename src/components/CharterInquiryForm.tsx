@@ -1,70 +1,63 @@
 import { useState } from 'react';
 import { collection, addDoc, serverTimestamp } from 'firebase/firestore';
 import { db } from '../config/firebase';
+import { charterTypes, checkInNote } from '../charter';
 import './CharterInquiryForm.css';
 
 const CharterInquiryForm = () => {
+  const today = new Date();
+  const localDate = new Date(today.getTime() - today.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
   const [formData, setFormData] = useState({
     name: '',
     email: '',
     phone: '',
+    charterType: '',
     charterDate: '',
-    partySize: 1,
+    partySize: '1',
     message: ''
   });
   const [submitting, setSubmitting] = useState(false);
   const [submitted, setSubmitted] = useState(false);
+  const [failed, setFailed] = useState(false);
 
   const handleChange = (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>) => {
     const { name, value } = e.target;
-    setFormData(prev => ({
-      ...prev,
-      [name]: name === 'partySize' ? parseInt(value) || 1 : value
-    }));
+    e.target.setCustomValidity(e.target.required && value && !value.trim() ? 'Please enter more than spaces.' : '');
+    setFormData(prev => ({ ...prev, [name]: value }));
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setSubmitting(true);
+    setFailed(false);
 
     try {
       const inquiryData = {
         name: formData.name.trim(),
         email: formData.email.trim(),
         phone: formData.phone.trim(),
+        charterType: formData.charterType,
         charterDate: formData.charterDate,
-        partySize: formData.partySize,
+        partySize: Number(formData.partySize),
         message: formData.message.trim(),
         status: 'new',
         createdAt: serverTimestamp()
       };
 
-      console.log('Submitting inquiry:', inquiryData);
-      const docRef = await addDoc(collection(db, 'charterInquiries'), inquiryData);
-      console.log('Inquiry submitted successfully with ID:', docRef.id);
+      await addDoc(collection(db, 'charterInquiries'), inquiryData);
 
       setSubmitted(true);
       setFormData({
         name: '',
         email: '',
         phone: '',
+        charterType: '',
         charterDate: '',
-        partySize: 1,
+        partySize: '1',
         message: ''
       });
-    } catch (error: any) {
-      console.error('Error submitting inquiry:', error);
-      console.error('Error code:', error.code);
-      console.error('Error message:', error.message);
-      
-      let errorMessage = 'Failed to submit inquiry. Please try again.';
-      if (error.code === 'permission-denied') {
-        errorMessage = 'Permission denied. Please check Firestore security rules allow public writes to charterInquiries collection.';
-      } else if (error.message) {
-        errorMessage = `Error: ${error.message}`;
-      }
-      
-      alert(errorMessage);
+    } catch {
+      setFailed(true);
     } finally {
       setSubmitting(false);
     }
@@ -72,10 +65,10 @@ const CharterInquiryForm = () => {
 
   if (submitted) {
     return (
-      <div className="inquiry-success">
+      <div className="inquiry-success" role="status">
         <h3>Thank You!</h3>
         <p>Your charter inquiry has been submitted successfully. We'll get back to you soon!</p>
-        <button onClick={() => setSubmitted(false)} className="btn-resubmit">
+        <button onClick={() => setSubmitted(false)} className="action">
           Submit Another Inquiry
         </button>
       </div>
@@ -83,11 +76,7 @@ const CharterInquiryForm = () => {
   }
 
   return (
-    <form className="charter-inquiry-form" onSubmit={handleSubmit}>
-      <h3>Inquire About a Charter</h3>
-      <p className="form-description">
-        Fill out the form below and we'll get back to you with more information and availability.
-      </p>
+    <form className="charter-inquiry-form public-form" onSubmit={handleSubmit}>
 
       <div className="form-group">
         <label htmlFor="name">Full Name *</label>
@@ -126,11 +115,21 @@ const CharterInquiryForm = () => {
         />
       </div>
 
-      <div className="form-row">
+      <div className="form-group">
+        <label htmlFor="charterType">Charter type</label>
+        <select id="charterType" name="charterType" value={formData.charterType} onChange={handleChange}>
+          <option value="">Not sure yet</option>
+          {charterTypes.map(type => <option key={type}>{type}</option>)}
+        </select>
+        {formData.charterType === 'Six-Day' && <p>{checkInNote}</p>}
+      </div>
+
+      <div className="charter-row">
         <div className="form-group">
           <label htmlFor="charterDate">Preferred Charter Date *</label>
           <input
             type="date"
+            min={localDate}
             id="charterDate"
             name="charterDate"
             value={formData.charterDate}
@@ -166,7 +165,12 @@ const CharterInquiryForm = () => {
         />
       </div>
 
-      <button type="submit" className="btn-submit" disabled={submitting}>
+      {failed && (
+        <div role="alert" className="form-message error">
+          We couldn’t send your inquiry. Please try again or <a href="mailto:healthywealthyandwise@briankendzor.com">email Brian</a>.
+        </div>
+      )}
+      <button type="submit" className="action" disabled={submitting}>
         {submitting ? 'Submitting...' : 'Submit Inquiry'}
       </button>
     </form>

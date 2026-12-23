@@ -1,7 +1,10 @@
 import { useEffect, useState } from 'react';
-import { collection, getDocs, query, orderBy, where } from 'firebase/firestore';
+import { Link, useSearchParams } from 'react-router-dom';
+import { LuArrowLeft, LuArrowRight, LuClock } from 'react-icons/lu';
+import DOMPurify from 'dompurify';
+import { collection, getDocs, query, where, type Timestamp } from 'firebase/firestore';
 import { db } from '../config/firebase';
-import './Page.css';
+import { TopicHero } from '../components/TopicPage';
 import './Blog.css';
 
 interface BlogPost {
@@ -9,235 +12,143 @@ interface BlogPost {
   title: string;
   content: string;
   excerpt?: string;
-  author: string;
-  createdAt: any;
-  publishedOn?: any;
-  published: boolean;
+  author?: string;
+  createdAt?: Timestamp;
+  publishedOn?: Timestamp;
   imageUrl?: string;
 }
 
-const getPlainTextFromHtml = (html: string): string => {
-  if (!html) return '';
-  if (typeof window === 'undefined') {
-    // Fallback for safety; simple tag strip
-    return html.replace(/<[^>]+>/g, ' ');
-  }
-  const div = document.createElement('div');
-  div.innerHTML = html;
-  return div.textContent || div.innerText || '';
-};
+function postDate(post: BlogPost) {
+  return (post.publishedOn ?? post.createdAt)?.toDate?.();
+}
 
-const Blog = () => {
-  const [posts, setPosts] = useState<BlogPost[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [expandedPosts, setExpandedPosts] = useState<Record<string, boolean>>({});
+function prepareStory(post: BlogPost) {
+  const html = DOMPurify.sanitize(post.content || '', {
+    ALLOWED_TAGS: ['a', 'p', 'br', 'strong', 'em', 'b', 'i', 'ul', 'ol', 'li', 'h2', 'h3', 'blockquote', 'div', 'img'],
+    ALLOWED_ATTR: ['href', 'src', 'alt', 'title'],
+  });
+  const preview = new DOMParser().parseFromString(html.replace(/<[^>]+>/g, ' '), 'text/html');
+  const words = preview.body.textContent.trim().split(/\s+/);
+  const excerpt = post.excerpt?.trim() || words.slice(0, 46).join(' ') + (words.length > 46 ? '…' : '');
+  return { ...post, html, excerpt, minutes: Math.max(1, Math.ceil(words.length / 220)) };
+}
 
+type Story = ReturnType<typeof prepareStory>;
+
+function StoryMeta({ post }: { post: Story }) {
+  const date = postDate(post);
+  // The editor stores the signed-in account email, not necessarily an author's name.
+  const author = post.author?.trim();
+  return (
+    <div className="blog-post-meta">
+      {date && <time dateTime={date.toISOString()}>{date.toLocaleDateString('en-US', { dateStyle: 'long' })}</time>}
+      {author && author !== 'Unknown' && !author.includes('@') && <span>By {author}</span>}
+      <span><LuClock aria-hidden="true" /> {post.minutes} min read</span>
+    </div>
+  );
+}
+
+function StoryCover({ src }: { src?: string }) {
+  const [failed, setFailed] = useState(false);
+  if (!src || failed) return null;
+  return <img className="story-image" src={src} alt="" loading="lazy" onError={() => setFailed(true)} />;
+}
+
+function StoryPreview({ post }: { post: Story }) {
+  return (
+    <article className="blog-post-card">
+      <StoryCover src={post.imageUrl} />
+      <div className="blog-post-content">
+        <StoryMeta post={post} />
+        <h3>{post.title}</h3>
+        <p>{post.excerpt}</p>
+        <Link className="action" to={`?story=${encodeURIComponent(post.id)}`} aria-label={`Read ${post.title}`}>
+          Read story <LuArrowRight aria-hidden="true" />
+        </Link>
+      </div>
+    </article>
+  );
+}
+
+function StoryReader({ post }: { post: Story }) {
   useEffect(() => {
-    const handleScroll = () => {
-      const scrolled = window.pageYOffset;
-      const parallaxElements = document.querySelectorAll('.parallax');
-      parallaxElements.forEach((element) => {
-        const speed = element.getAttribute('data-speed') || '0.5';
-        const yPos = -(scrolled * parseFloat(speed));
-        (element as HTMLElement).style.transform = `translateY(${yPos}px)`;
-      });
-    };
-
-    window.addEventListener('scroll', handleScroll);
-    fetchPosts();
-    return () => window.removeEventListener('scroll', handleScroll);
-  }, []);
-
-  const fetchPosts = async () => {
-    try {
-      const postsRef = collection(db, 'blogPosts');
-      
-      // Try query with published filter first
-      let q = query(
-        postsRef, 
-        where('published', '==', true),
-        orderBy('createdAt', 'desc')
-      );
-      
-      let querySnapshot;
-      try {
-        querySnapshot = await getDocs(q);
-        console.log('Fetched posts with published filter:', querySnapshot.docs.length);
-      } catch (error: any) {
-        // If composite index is needed, fetch all and filter client-side
-        if (error?.code === 'failed-precondition' || error?.message?.includes('index')) {
-          console.warn('Composite index needed. Fetching all posts and filtering client-side...');
-          console.warn('Error details:', error);
-          // Try without orderBy first
-          try {
-            q = query(postsRef, where('published', '==', true));
-            querySnapshot = await getDocs(q);
-            console.log('Fetched posts without orderBy:', querySnapshot.docs.length);
-          } catch (err2: any) {
-            console.warn('Still failed, fetching all posts:', err2);
-            q = query(postsRef);
-            querySnapshot = await getDocs(q);
-            console.log('Fetched all posts:', querySnapshot.docs.length);
-          }
-        } else {
-          throw error;
-        }
-      }
-      
-      let postsData = querySnapshot.docs.map(doc => {
-        const data = doc.data();
-        console.log('Post data:', { id: doc.id, published: data.published, title: data.title });
-        return {
-          id: doc.id,
-          ...data
-        };
-      }) as BlogPost[];
-      
-      // Filter for published posts if we fetched all
-      const beforeFilter = postsData.length;
-      postsData = postsData.filter(post => post.published === true);
-      console.log(`Filtered posts: ${beforeFilter} -> ${postsData.length} published posts`);
-
-      // Ensure newest posts appear first, even if Firestore query didn't sort
-      postsData.sort((a, b) => {
-        const aTs = a.publishedOn || a.createdAt;
-        const bTs = b.publishedOn || b.createdAt;
-        const aTime = aTs?.toMillis ? aTs.toMillis() : 0;
-        const bTime = bTs?.toMillis ? bTs.toMillis() : 0;
-        return bTime - aTime; // descending: newest first
-      });
-
-      setPosts(postsData);
-    } catch (error) {
-      console.error('Error fetching posts:', error);
-      setPosts([]);
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  const formatDate = (post: BlogPost) => {
-    const ts = post.publishedOn || post.createdAt;
-    if (!ts) return 'No date';
-    const date = ts.toDate ? ts.toDate() : new Date(ts);
-    return date.toLocaleDateString('en-US', {
-      year: 'numeric',
-      month: 'long',
-      day: 'numeric'
-    });
-  };
+    document.title = `${post.title} | Smart Living`;
+  }, [post.title]);
 
   return (
-    <div className="page-container">
-      <section className="parallax-hero">
-        <div 
-          className="parallax-hero-image parallax" 
-          data-speed="0.4"
-          style={{
-            backgroundImage: 'url(https://images.unsplash.com/photo-1455390582262-044cdead277a?ixlib=rb-4.0.3&auto=format&fit=crop&w=2000&q=80)'
-          }}
-        >
-          <div className="parallax-overlay">
-            <h1>Blog & Stories</h1>
-          </div>
+    <article>
+      <h1>{post.title}</h1>
+      <StoryMeta post={post} />
+      <StoryCover src={post.imageUrl} />
+      <div className="blog-post-body" dangerouslySetInnerHTML={{ __html: post.html }} />
+      <div className="topic-links">
+        <Link to="/blog#stories"><LuArrowLeft aria-hidden="true" /> All stories</Link>
+        <Link to="/connect">Ask Brian <LuArrowRight aria-hidden="true" /></Link>
+      </div>
+    </article>
+  );
+}
+
+function Blog() {
+  const [params] = useSearchParams();
+  const storyId = params.get('story');
+  const [posts, setPosts] = useState<Story[]>([]);
+  const [status, setStatus] = useState<'loading' | 'ready' | 'error'>('loading');
+
+  useEffect(() => {
+    if (status !== 'loading') return;
+    let active = true;
+    const published = query(collection(db, 'blogPosts'), where('published', '==', true));
+    getDocs(published).then(snapshot => {
+      if (!active) return;
+      const stories = snapshot.docs.map(doc => ({ ...doc.data(), id: doc.id } as BlogPost));
+      stories.sort((a, b) => (postDate(b)?.getTime() ?? 0) - (postDate(a)?.getTime() ?? 0));
+      setPosts(stories.map(prepareStory));
+      setStatus('ready');
+    }).catch(() => {
+      if (active) setStatus('error');
+    });
+    return () => { active = false; };
+  }, [status]);
+
+  const feedback = status === 'loading' ? <p role="status">Loading stories…</p> : status === 'error' ? (
+    <div role="alert">
+      <p>We couldn’t load the stories right now.</p>
+      <button className="action" onClick={() => setStatus('loading')}>Try again</button>
+    </div>
+  ) : null;
+
+  if (storyId) {
+    const story = posts.find(post => post.id === storyId);
+    return (
+      <div className="page-container story-reader">
+        <div className="topic-links">
+          <Link to="/blog#stories"><LuArrowLeft aria-hidden="true" /> All stories</Link>
         </div>
-      </section>
+        {feedback ?? (story ? <StoryReader key={story.id} post={story} /> : <h1>Story not found</h1>)}
+      </div>
+    );
+  }
 
-      <div className="page-content">
-        <div className="content-section">
-          <p className="lead">
-            Welcome to my blog. Here I share stories, insights, and updates about Smart Living, 
-            wellness, leadership, sailing, and the journey of living intentionally.
-          </p>
-        </div>
-
-        {loading ? (
-          <div className="blog-loading">
-            <p>Loading posts...</p>
-          </div>
-        ) : posts.length === 0 ? (
-          <div className="content-section">
-            <div className="blog-placeholder">
-              <p>Blog posts coming soon! Check back regularly for new content.</p>
-              <p>
-                In the meantime, feel free to explore the other sections of the site or 
-                reach out through the contact form if you'd like to connect.
-              </p>
-            </div>
-          </div>
-        ) : (
-          <div className="blog-posts-container">
-            {posts.map((post) => (
-              <article key={post.id} className="blog-post-card">
-                {post.imageUrl && (
-                  <div className="blog-post-image">
-                    <img src={post.imageUrl} alt={post.title} />
-                  </div>
-                )}
-                <div className="blog-post-content">
-                  <h2>{post.title}</h2>
-                  <div className="blog-post-meta">
-                    <span className="blog-post-date">{formatDate(post)}</span>
-                    <span className="blog-post-author">By {post.author}</span>
-                  </div>
-                  {post.excerpt && (
-                    <p className="blog-post-excerpt">{post.excerpt}</p>
-                  )}
-                  {(() => {
-                    const isExpanded = expandedPosts[post.id] === true;
-                    const plainText = getPlainTextFromHtml(post.content);
-                    const words = plainText.split(/\s+/).filter(Boolean);
-                    const needsTruncate = words.length > 100;
-                    const previewText = needsTruncate
-                      ? words.slice(0, 100).join(' ') + '…'
-                      : plainText;
-
-                    return (
-                      <>
-                        {isExpanded ? (
-                          <div
-                            className="blog-post-body"
-                            dangerouslySetInnerHTML={{ __html: post.content.replace(/\n/g, '<br />') }}
-                          />
-                        ) : (
-                          <p className="blog-post-body">
-                            {previewText}
-                          </p>
-                        )}
-                        {needsTruncate && (
-                          <button
-                            type="button"
-                            className="blog-read-more"
-                            onClick={() =>
-                              setExpandedPosts((prev) => ({
-                                ...prev,
-                                [post.id]: !isExpanded,
-                              }))
-                            }
-                          >
-                            {isExpanded ? 'See less' : 'See more'}
-                          </button>
-                        )}
-                      </>
-                    );
-                  })()}
-                </div>
-              </article>
-            ))}
-          </div>
-        )}
-
-        <div className="content-section">
-          <h2>Stay Connected</h2>
-          <p>
-            Sign up for our newsletter or follow us on social media to stay updated on new 
-            blog posts, webinars, and resources. I'm excited to share this journey with you.
-          </p>
-        </div>
+  return (
+    <div className="page-container topic-page blog-page">
+      <TopicHero
+        image="/journal.jpg"
+        title={<>Blog &amp; <em>stories</em></>}
+        intro="Stories from the water, reflections on leading a team and reading I’ve found useful for everyday life."
+        explore={{ href: '#stories', label: 'Read stories' }}
+        contact={{ href: '/connect', label: 'Ask Brian' }}
+      />
+      <div className="topic-body">
+        <section id="stories" aria-labelledby="stories-title">
+          <h2 id="stories-title">Latest <em>stories</em></h2>
+          {feedback}
+          {status === 'ready' && !posts.length && <p>There are no stories yet. Check back soon.</p>}
+          {posts.map(post => <StoryPreview key={post.id} post={post} />)}
+        </section>
       </div>
     </div>
   );
-};
+}
 
 export default Blog;
-

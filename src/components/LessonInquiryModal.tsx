@@ -1,11 +1,10 @@
-import { useState } from 'react';
+import { useLayoutEffect, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
 import { collection, addDoc, serverTimestamp } from 'firebase/firestore';
 import { db } from '../config/firebase';
 import './LessonInquiryModal.css';
 
 interface LessonInquiryModalProps {
-  isOpen: boolean;
   onClose: () => void;
   lessonType: string;
 }
@@ -17,7 +16,14 @@ interface FormData {
   message: string;
 }
 
-const LessonInquiryModal = ({ isOpen, onClose, lessonType }: LessonInquiryModalProps) => {
+const LessonInquiryModal = ({ onClose, lessonType }: LessonInquiryModalProps) => {
+  const dialog = useRef<HTMLDialogElement>(null);
+  useLayoutEffect(() => {
+    const element = dialog.current!;
+    element.showModal();
+    return () => element.close();
+  }, []);
+
   const [formData, setFormData] = useState<FormData>({
     name: '',
     email: '',
@@ -29,6 +35,7 @@ const LessonInquiryModal = ({ isOpen, onClose, lessonType }: LessonInquiryModalP
 
   const handleChange = (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => {
     const { name, value } = e.target;
+    e.target.setCustomValidity(e.target.required && value && !value.trim() ? 'Please enter more than spaces.' : '');
     setFormData((prev) => ({
       ...prev,
       [name]: value,
@@ -52,11 +59,6 @@ const LessonInquiryModal = ({ isOpen, onClose, lessonType }: LessonInquiryModalP
       });
 
       setSubmitStatus('success');
-      setFormData({ name: '', email: '', phone: '', message: '' });
-      setTimeout(() => {
-        onClose();
-        setSubmitStatus('idle');
-      }, 2000);
     } catch (error) {
       console.error('Error submitting lesson inquiry:', error);
       setSubmitStatus('error');
@@ -65,24 +67,29 @@ const LessonInquiryModal = ({ isOpen, onClose, lessonType }: LessonInquiryModalP
     }
   };
 
-  if (!isOpen) return null;
-
   return (
-    <>
-      <div className="lesson-modal-backdrop" onClick={onClose} />
-      <div className="lesson-modal">
+    <dialog className="lesson-modal" ref={dialog} aria-labelledby="lesson-title" onCancel={onClose}
+      onKeyDown={event => {
+        if (event.key === 'Escape') {
+          event.preventDefault();
+          onClose();
+        }
+      }}
+      onClick={event => { if (event.target === event.currentTarget) onClose(); }}>
         <div className="lesson-modal-header">
-          <h2>Inquire About {lessonType}</h2>
+          <h2 id="lesson-title">{lessonType}</h2>
           <button className="lesson-modal-close" onClick={onClose} aria-label="Close">
             ×
           </button>
         </div>
         <div className="lesson-modal-body">
-          <p className="lesson-modal-description">
-            Fill out the form below to inquire about this course. I'll get back to you soon to discuss scheduling and details.
-          </p>
-          <form onSubmit={handleSubmit} className="lesson-inquiry-form">
-            <div className="form-group">
+          {submitStatus === 'success' ? (
+            <div className="form-message success" role="status">
+              Thanks for your inquiry! I’ll get back to you soon.
+            </div>
+          ) : (
+          <form onSubmit={handleSubmit} className="lesson-inquiry-form public-form">
+            <div className="form-group full-row">
               <label htmlFor="name">Name *</label>
               <input
                 type="text"
@@ -116,23 +123,11 @@ const LessonInquiryModal = ({ isOpen, onClose, lessonType }: LessonInquiryModalP
                 name="phone"
                 value={formData.phone}
                 onChange={handleChange}
-                placeholder="(414) 522-1918"
+                placeholder="Optional"
               />
             </div>
 
-            <div className="form-group">
-              <label htmlFor="lessonType">Course *</label>
-              <input
-                type="text"
-                id="lessonType"
-                name="lessonType"
-                value={lessonType}
-                disabled
-                className="disabled-input"
-              />
-            </div>
-
-            <div className="form-group">
+            <div className="form-group full-row">
               <label htmlFor="message">Message *</label>
               <textarea
                 id="message"
@@ -145,30 +140,24 @@ const LessonInquiryModal = ({ isOpen, onClose, lessonType }: LessonInquiryModalP
               />
             </div>
 
-            {submitStatus === 'success' && (
-              <div className="form-message success">
-                Thanks for your inquiry! I'll get back to you soon.
-              </div>
-            )}
-
             {submitStatus === 'error' && (
-              <div className="form-message error">
+              <div className="form-message error" role="alert">
                 There was an error submitting your form. Please try again.
               </div>
             )}
 
-            <div className="lesson-modal-actions">
-              <button type="button" onClick={onClose} className="btn-cancel">
+            <div className="lesson-modal-actions full-row">
+              <button type="button" onClick={onClose} className="action cancel">
                 Cancel
               </button>
-              <button type="submit" className="btn-submit" disabled={isSubmitting}>
+              <button type="submit" className="action" disabled={isSubmitting}>
                 {isSubmitting ? 'Submitting...' : 'Submit Inquiry'}
               </button>
             </div>
           </form>
+          )}
         </div>
-      </div>
-    </>
+    </dialog>
   );
 };
 

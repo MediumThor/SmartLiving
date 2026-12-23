@@ -1,45 +1,50 @@
-import { useEffect } from 'react';
+import { useLayoutEffect, useRef } from 'react';
+import { useSearchParams } from 'react-router-dom';
+import { LuMail, LuX } from 'react-icons/lu';
 import ContactForm from '../components/ContactForm';
-import './Page.css';
+import './Connect.css';
 
-const Connect = () => {
-  useEffect(() => {
-    const handleScroll = () => {
-      const scrolled = window.pageYOffset;
-      const parallaxElements = document.querySelectorAll('.parallax');
-      parallaxElements.forEach((element) => {
-        const speed = element.getAttribute('data-speed') || '0.5';
-        const yPos = -(scrolled * parseFloat(speed));
-        (element as HTMLElement).style.transform = `translateY(${yPos}px)`;
-      });
-    };
+const ConnectModal = ({ onClose }: { onClose: () => void }) => {
+  const dialog = useRef<HTMLDialogElement>(null);
+  const [params] = useSearchParams();
+  const topic = params.get('topic');
+  const subject = topic === 'survey' ? 'Request Survey'
+    : topic === 'lessons' ? 'Sailing Lessons'
+    : topic === 'leadership' ? 'Leadership & Coaching'
+    : topic === 'wellness' ? 'Wellness & Smart Living' : 'General Question';
 
-    window.addEventListener('scroll', handleScroll);
-    return () => window.removeEventListener('scroll', handleScroll);
+  useLayoutEffect(() => {
+    const element = dialog.current!;
+    element.showModal();
+    return () => element.close();
   }, []);
 
   return (
-    <div className="page-container">
-      <section className="parallax-hero">
-        <div 
-          className="parallax-hero-image parallax" 
-          data-speed="0.4"
-          style={{
-            backgroundImage: 'url(https://images.unsplash.com/photo-1519389950473-47ba0277781c?ixlib=rb-4.0.3&auto=format&fit=crop&w=2000&q=80)'
-          }}
-        >
-          <div className="parallax-overlay">
-            <h1>Let's Connect</h1>
-          </div>
-        </div>
-      </section>
-
-      <div className="page-content">
-        <ContactForm />
+    <dialog ref={dialog} className="connect-modal" aria-labelledby="connect-title"
+      onCancel={onClose}
+      onKeyDown={event => {
+        if (event.key === 'Escape') {
+          event.preventDefault();
+          onClose();
+        }
+      }}
+      onClick={event => { if (event.target === event.currentTarget) onClose(); }}>
+      <div className="connect-panel">
+        <header>
+          <h2 id="connect-title">Let’s <em>connect</em></h2>
+          <button type="button" onClick={onClose} aria-label="Close">
+            <LuX aria-hidden="true" />
+          </button>
+        </header>
+        <ContactForm key={subject} subject={subject}>
+          <a className="connect-email" href="mailto:healthywealthyandwise@briankendzor.com">
+            <LuMail aria-hidden="true" /> Email me directly
+          </a>
+        </ContactForm>
       </div>
-    </div>
+    </dialog>
   );
 };
 
-export default Connect;
+export default ConnectModal;
 
