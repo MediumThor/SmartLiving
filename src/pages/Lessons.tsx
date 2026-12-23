@@ -1,57 +1,50 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
-import { LuAnchor, LuArrowRight, LuCompass, LuMap, LuMoon, LuSailboat, LuWaves } from 'react-icons/lu';
+import { LuArrowRight } from 'react-icons/lu';
 import { TopicDetails, TopicHero } from '../components/TopicPage';
 import LessonInquiryModal from '../components/LessonInquiryModal';
 import courses from '../../functions/courses.json';
 import './Lessons.css';
 
 const details: Record<string, {
-  Icon: typeof LuSailboat;
   description: string;
   prerequisites: string;
   boat?: string;
 }> = {
   '101': {
-    Icon: LuSailboat,
     description: 'Get to know the parts of a sailboat, learn the language of sailing and practice steering and trimming the sails.',
     prerequisites: '',
     boat: '28–31 ft sloop',
   },
   '103/104': {
-    Icon: LuCompass,
     description: 'Plan a coastal cruise, read the weather and practice docking, anchoring and managing onboard systems.',
     prerequisites: '101',
     boat: '35–45 ft sloop',
   },
   '118': {
-    Icon: LuAnchor,
     description: 'Bring a boat alongside the dock under power. Practice steering, handling lines and giving clear directions to your crew.',
     prerequisites: '',
     boat: '30–40 ft sloop',
   },
   '114': {
-    Icon: LuWaves,
     description: 'Learn how two hulls change the way a boat handles. Practice maneuvering a cruising catamaran under sail and power.',
     prerequisites: '101, 103, 104',
     boat: '35–45 ft catamaran',
   },
   '105': {
-    Icon: LuMap,
     description: 'Learn to read a nautical chart, plot a course and track your position along the coast.',
     prerequisites: '101, 103, 104',
   },
   '106': {
-    Icon: LuMoon,
     description: 'Take your cruising skills beyond daylight hours. Practice overnight sailing, navigation and advanced seamanship.',
     prerequisites: '101, 103, 104, 105',
     boat: '35–45 ft sloop',
   },
 };
 
-const catalog = courses.map(course => {
-  const [code, ...title] = course.name.split(' ');
-  return { ...course, code, title: title.join(' '), ...details[code] };
+const catalog = courses.map(({ name, days }) => {
+  const [code, ...title] = name.split(' ');
+  return { name, days, code, title: title.join(' '), ...details[code] };
 });
 
 const levels = ['All courses', 'Beginner', 'Experienced'] as const;
@@ -83,7 +76,7 @@ export default function Lessons() {
       <TopicHero
         image="/sailing-crew.jpg"
         title={<>Sailing lessons <em>for every level.</em></>}
-        intro="From your first turn at the helm to an overnight passage, I’ll help you practice the skills you need for your next sail."
+        intro="From your first turn at the helm to an overnight passage, I’ll help you choose a course for your next sail."
         explore={{ href: '#courses', label: 'View courses' }}
         contact={{ href: '#course-guide', label: 'Help me choose' }}
       />
@@ -100,16 +93,16 @@ export default function Lessons() {
               ))}
             </div>
           </div>
-          <p className="lesson-formats">
-            On the water, you’ll learn in groups of three to five with an ASA-certified instructor.
-            Weekend dates are available, and the ASA book and fees are included.
+          <p className="lesson-disclaimer">
+            All courses must be booked through an{' '}
+            <a href="https://americansailing.com/find-a-school/">ASA-affiliated sailing school</a>.
+            Brian can arrange the booking for you and teach the course. The school confirms your reservation.
           </p>
           <div className="course-catalog-grid" data-filtered={level !== 'All courses'}>
-            {visibleCourses.map(({ code, name, title, Icon, description, price, days, prerequisites, boat }) => (
+            {visibleCourses.map(({ code, name, title, description, days, prerequisites, boat }) => (
               <article className="course-card" key={code}>
-                <div className="lesson-rate">
-                  <span><Icon aria-hidden="true" /> ASA {code}</span>
-                  <strong>${price}</strong>
+                <div className="course-code">
+                  <img src="/ASA.png" alt="ASA" width="48" height="48" /> {code}
                 </div>
                 <h3>{title}</h3>
                 <p>{description}</p>
@@ -118,7 +111,6 @@ export default function Lessons() {
                     <dt>Format</dt>
                     <dd>{boat ? `${days} days · ${boat}` : 'Online'}</dd>
                   </div>
-                  {!boat && <div><dt>Private class</dt><dd>Call to schedule</dd></div>}
                   <div>
                     <dt>Prerequisites</dt>
                     <dd>{prerequisites ? `ASA ${prerequisites}` : 'None'}</dd>

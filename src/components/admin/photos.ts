@@ -1,5 +1,5 @@
 import {
-  collection, deleteDoc, deleteField, doc, onSnapshot, orderBy, query,
+  collection, deleteDoc, deleteField, doc, onSnapshot, orderBy, query, runTransaction,
   serverTimestamp, setDoc, updateDoc, type DocumentSnapshot,
 } from 'firebase/firestore';
 import { deleteObject, getDownloadURL, getStorage, ref, uploadBytesResumable } from 'firebase/storage';
@@ -41,19 +41,28 @@ export function removePhoto(photo: Photo) {
 }
 
 export function savePhoto(album: Album, name: string, url: string, current?: Photo, crop?: PhotoCrop) {
-  // Replacing a placement or choosing "Use original" must also clear any old crop.
-  const data = { name, url, ...(crop || current || album === 'headshots' ? { crop: crop ?? deleteField() } : {}) };
-  if (album === 'headshots') {
-    return setDoc(doc(db, album, 'main'), { ...data, updatedAt: serverTimestamp() }, { merge: true });
+  if (current?.album === album && album !== 'headshots') {
+    // Editing in place preserves the original slide order.
+    return updateDoc(doc(db, album, current.id), { name, url, crop: crop ?? deleteField() });
   }
-  if (current) {
-    // Preserve the original timestamp (and therefore slide order) when replacing a photo.
-    return updateDoc(doc(db, album, current.id), data);
-  }
-  const metadata = album === 'images'
-    ? { uploadedAt: serverTimestamp(), uploadedBy: 'admin' }
-    : { createdAt: serverTimestamp() };
-  return setDoc(doc(collection(db, album)), { ...data, ...metadata });
+  const portrait = album === 'headshots';
+  const target = portrait ? doc(db, album, 'main') : doc(collection(db, album));
+  const metadata = portrait ? { updatedAt: serverTimestamp() }
+    : album === 'images' ? { uploadedAt: serverTimestamp(), uploadedBy: 'admin' }
+      : { createdAt: serverTimestamp() };
+  const data = { name, url, ...metadata, ...(crop || portrait ? { crop: crop ?? deleteField() } : {}) };
+  if (!current || current.album === album) return setDoc(target, data, { merge: portrait });
+
+  // Move only this placement. Other uses of the same image keep their own crops.
+  const source = doc(db, current.album, current.id);
+  return runTransaction(db, async transaction => {
+    const original = await transaction.get(source);
+    if (!original.exists() || original.data().url !== current.url) {
+      throw new Error('The original photo has been removed or replaced.');
+    }
+    transaction.set(target, data, { merge: portrait });
+    transaction.delete(source);
+  });
 }
 
 export async function uploadPhoto(

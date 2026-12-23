@@ -98,12 +98,20 @@ save to clear it. No Storage upload is needed. The source must stay publicly
 accessible, and copying its link shares the full image, not just the visible area.
 
 For local files, cropping happens before upload. Only the selected area is sent.
-For direct uploads, enable Cloud Storage in the same Firebase project and check that
-`VITE_FIREBASE_STORAGE_BUCKET` points to that bucket. Allow only authorized operators
-to create, read and delete objects under `site-photos/`. Enforce a 10 MiB maximum
-and JPEG, PNG, WebP or AVIF content types on create in the bucket's Storage rules.
-Use an operator UID allowlist or admin claim, not just a signed-in check. Do not
-grant public write access. The app uses unique filenames and does not overwrite files.
+Before the first direct upload:
+
+1. In [Firebase Storage](https://console.firebase.google.com/project/smart-living-d5133/storage),
+   select **Get started**, choose the bucket region and start in **Production mode**.
+   A bucket name in the web config alone does not provision the bucket. Verify that
+   `VITE_FIREBASE_STORAGE_BUCKET` matches the created bucket name (without `gs://`).
+2. Confirm the uploader has an `operators/<Firebase Auth UID>` document in the
+   default Firestore database. This is the same operator membership used for
+   dashboard mail. Do not grant access to every signed-in account.
+3. Review `storage.rules` and publish it in the Storage **Rules** tab. Approve
+   the prompt to enable Storage rules to check Firestore membership. Subsequent
+   rules-only releases can use `npx -y firebase-tools@latest deploy --only storage --project smart-living-d5133`.
+   These rules allow operator uploads up to 10 MiB (JPEG, PNG, WebP or AVIF)
+   under `site-photos/`, without listing or overwriting files.
 
 **Saved photos** does not place the photo on a page. These are website assets,
 not private storage: anyone with the download link can view them. To check setup,

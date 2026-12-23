@@ -1,6 +1,12 @@
 .lessons-page { --hero-position: 50% 42%; }
 .lessons-page .aisle-picker { background: #e2edf4; }
-.lesson-formats { margin-top: 1em; max-width: 74ch; }
+.lesson-disclaimer { margin-top: 1em; max-width: 90ch; }
+.lesson-disclaimer a {
+  color: var(--accent);
+  text-decoration: underline;
+  text-underline-offset: .18em;
+}
+.lesson-disclaimer a:hover { color: var(--ink); }
 .course-catalog-grid {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -15,29 +21,27 @@
   background: white;
   box-shadow: var(--shadow);
 }
-.lesson-rate, .course-card dl > div {
+.course-card dl > div {
   display: flex;
   justify-content: space-between;
   align-items: baseline;
   flex-wrap: wrap;
   gap: 2px 12px;
 }
-.lesson-rate { align-items: center; }
-.lesson-rate span {
-  display: inline-flex;
+.course-code {
+  display: flex;
   align-items: center;
-  gap: .65em;
-  color: var(--accent);
-  font-size: .94em;
+  gap: .5em;
+  color: var(--ink);
+  font-size: 1.15em;
   font-weight: 600;
 }
-.lesson-rate svg {
-  font-size: 2.75em;
-  padding: .22em;
-  border-radius: 50%;
-  background: #e9f5fa;
+.course-code img {
+  width: 2.75em;
+  height: 2.75em;
+  margin: -.2em;
+  object-fit: contain;
 }
-.lesson-rate strong { font-size: 1.4em; letter-spacing: -.035em; }
 .course-card h3 {
   font-size: clamp(1.4rem, 1.8vw, 2.35rem);
   margin: .8em 0 .45em;
@@ -88,5 +92,5 @@
 }
 @media (max-width: 759px) {
   .course-catalog-grid { grid-template-columns: minmax(0, 1fr); }
-  .lesson-formats { font-size: .96em; }
+  .lesson-disclaimer { font-size: .96em; }
 }

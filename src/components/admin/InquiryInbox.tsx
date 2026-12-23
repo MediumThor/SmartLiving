@@ -68,17 +68,34 @@ function AgreementAction({ inquiryId }: { inquiryId: string }) {
   );
 }
 
-function Conversation({ item, draft, change, close, pin }: {
+function Conversation({ item, draft, change, close, pin, remove, deleting }: {
   item: Inquiry;
   draft?: Draft;
   change: (draft: Draft) => void;
   close: () => void;
   pin: () => void;
+  remove: () => void;
+  deleting: boolean;
 }) {
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const field = useRef<HTMLTextAreaElement>(null);
   const menu = useRef<HTMLDetailsElement>(null);
+  const confirmation = useRef<HTMLDialogElement>(null);
+  useEffect(() => {
+    // Some browsers blur the summary without focusing the clicked menu button.
+    function dismissOutside(event: Event) {
+      if (menu.current?.open && !event.composedPath().includes(menu.current)) {
+        menu.current.open = false;
+      }
+    }
+    document.addEventListener('pointerdown', dismissOutside);
+    document.addEventListener('focusin', dismissOutside);
+    return () => {
+      document.removeEventListener('pointerdown', dismissOutside);
+      document.removeEventListener('focusin', dismissOutside);
+    };
+  }, []);
   const [preview, setPreview] = useState(false);
   const flagged = item.status === 'attn';
   const reviewed = item.source === 'charterInquiries' ? 'contacted' : 'read';
@@ -95,19 +112,13 @@ function Conversation({ item, draft, change, close, pin }: {
   function edit(text: string) {
     change({ text });
   }
-  async function manage(action: 'flag' | 'review' | 'delete') {
+  async function manage(action: 'flag' | 'review') {
     if (menu.current) menu.current.open = false;
-    if (action === 'delete' && !window.confirm(`Delete this inquiry from ${item.name}? This cannot be undone.`)) return;
     setError('');
     setBusy(true);
     try {
       const ref = doc(db, item.source, item.id);
-      if (action === 'delete') {
-        await deleteDoc(ref);
-        close();
-      } else {
-        await updateDoc(ref, { status: action === 'flag' && !flagged ? 'attn' : reviewed });
-      }
+      await updateDoc(ref, { status: action === 'flag' && !flagged ? 'attn' : reviewed });
     } catch {
       setError('Could not update this inquiry. Please try again.');
     } finally {
@@ -133,15 +144,28 @@ function Conversation({ item, draft, change, close, pin }: {
             onClick={() => manage('flag')}><LuFlag fill={flagged ? 'currentColor' : 'none'} /></button>
         )}
         <details className="inbox-more" ref={menu}
-          onBlur={e => { if (!e.currentTarget.contains(e.relatedTarget)) e.currentTarget.open = false; }}
           onKeyDown={e => { if (e.key === 'Escape') e.currentTarget.open = false; }}>
           <summary aria-label="More actions" className="inbox-icon"><LuEllipsis /></summary>
           <div>
             {item.status === 'new' && <button disabled={busy} onClick={() => manage('review')}><LuMailCheck /> Mark reviewed</button>}
-            <button disabled={busy} onClick={() => manage('delete')}><LuTrash2 /> Delete inquiry</button>
+            <button disabled={busy || deleting} onClick={() => {
+              if (menu.current) menu.current.open = false;
+              confirmation.current?.showModal();
+            }}><LuTrash2 /> Delete inquiry</button>
           </div>
         </details>
       </header>
+      <dialog ref={confirmation} className="inbox-delete" aria-labelledby="delete-title" aria-describedby="delete-description">
+        <h2 id="delete-title">Delete inquiry?</h2>
+        <p id="delete-description">This will permanently delete the inquiry from <strong>{item.name || item.email}</strong>. This cannot be undone.</p>
+        <div>
+          <button type="button" onClick={() => confirmation.current?.close()}>Cancel</button>
+          <button type="button" onClick={() => {
+            confirmation.current?.close();
+            remove();
+          }}><LuTrash2 /> Delete inquiry</button>
+        </div>
+      </dialog>
       {error && <p role="alert">{error}</p>}
       <section className="inbox-message">
         <div className="inbox-line"><strong>{topic(item)}</strong><time>{timestamp(item.createdAt, true)}</time></div>
@@ -207,6 +231,8 @@ export default function InquiryInbox() {
   const [search, setSearch] = useState('');
   const [filter, setFilter] = useState<typeof filters[number]>('All');
   const [drafts, setDrafts] = useState<Record<string, Draft>>({});
+  const [deleting, setDeleting] = useState(false);
+  const [deleteError, setDeleteError] = useState('');
   const kind = params.get('kind') || legacyTabs[params.get('tab') || ''] || '';
   const thread = params.get('thread');
   const needle = search.trim().toLowerCase();
@@ -224,6 +250,24 @@ export default function InquiryInbox() {
   function choose(key?: string, nextKind = kind, replace = true) {
     setParams({ tab: 'inbox', ...(nextKind && { kind: nextKind }), ...(key && { thread: key }) }, { replace });
   }
+  // Firestore can remove the conversation locally before the server accepts the delete.
+  async function removeInquiry(item: Inquiry) {
+    setDeleting(true);
+    setDeleteError('');
+    if (thread) choose();
+    try {
+      await deleteDoc(doc(db, item.source, item.id));
+      setDrafts(current => {
+        const next = { ...current };
+        delete next[item.key];
+        return next;
+      });
+    } catch {
+      setDeleteError(`Could not delete the inquiry from ${item.name || item.email}. Please try again.`);
+    } finally {
+      setDeleting(false);
+    }
+  }
   if (loading) return <div className="loading" role="status">Loading inbox…</div>;
   return (
     <div className={`inbox${thread && selected ? ' is-reading' : ''}`}>
@@ -239,6 +283,8 @@ export default function InquiryInbox() {
           </optgroup>}
         </select>
       </header>
+      {deleting && <p role="status">Deleting inquiry…</p>}
+      {deleteError && <p role="alert">{deleteError} <button onClick={() => setDeleteError('')}>Dismiss</button></p>}
       {failed.length > 0 && <p role="alert">Couldn’t load: {failed.join(', ')}. <button onClick={retry}>Retry</button></p>}
       {thread && !selected && <p role="alert">This inquiry is no longer available. <button onClick={() => choose()}>Back to inbox</button></p>}
       <div className="inbox-shell">
@@ -272,6 +318,7 @@ export default function InquiryInbox() {
           </div>
         </section>
         {selected ? <Conversation key={selected.key} item={selected} draft={drafts[selected.key]}
+          remove={() => removeInquiry(selected)} deleting={deleting}
           change={draft => setDrafts(current => ({ ...current, [selected.key]: draft }))}
           pin={() => { if (!thread) choose(selected.key); }} close={() => choose()} />
           : <div className="inbox-placeholder"><LuInbox /><p>Select an inquiry to reply.</p></div>}

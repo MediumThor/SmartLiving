@@ -1,0 +1,19 @@
+rules_version = '2';
+service firebase.storage {
+  match /b/{bucket}/o {
+    function isOperator() {
+      return request.auth != null
+        && firestore.exists(/databases/(default)/documents/operators/$(request.auth.uid));
+    }
+
+    match /site-photos/{filename} {
+      // Public pages use the download URL, not direct SDK reads or listings.
+      allow get, delete: if isOperator();
+      allow create: if isOperator()
+        && request.resource.size > 0
+        && request.resource.size <= 10 * 1024 * 1024
+        && request.resource.contentType.matches('image/(jpeg|png|webp|avif)')
+        && filename.matches('[a-f0-9-]{36}[.](jpeg|png|webp|avif)');
+    }
+  }
+}

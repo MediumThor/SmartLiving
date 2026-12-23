@@ -66,11 +66,12 @@ export default function PhotoEditor({ current, photos, available, initialAlbum, 
   const uploadFile = source === 'Upload' ? edits.Upload?.file ?? local?.file : undefined;
   const valid = uploadFile ? Boolean(url) : /^https?:\/\/\S+$/i.test(url);
   const count = photos.filter(photo => photo.album === album).length;
+  const moving = current && current.album !== album;
   const saved = album === 'images';
   const portrait = album === 'headshots';
   const replacing = portrait && count > 0;
   const duplicate = !saved && !portrait && photos.some(item =>
-    item.album === album && item.url === url && item.id !== current?.id);
+    item.album === album && item.url === url && (moving || item.id !== current?.id));
   const ready = !preparing && album && available.includes(album) && name.trim() && valid && loaded === url && broken !== url && !duplicate;
 
   function setEdit(edit?: Edit) {
@@ -114,7 +115,7 @@ export default function PhotoEditor({ current, photos, available, initialAlbum, 
     try {
       if (removing && current) {
         await removePhoto(current);
-        done(album, `Removed from ${albums[album].label}`);
+        done(current.album, `Removed from ${albums[current.album].label}`);
         return;
       }
       if (uploadFile) {
@@ -124,11 +125,21 @@ export default function PhotoEditor({ current, photos, available, initialAlbum, 
       } else {
         await publish(url);
       }
-      done(album, saved ? 'Photo saved' : `${albums[album].label} updated`);
+      done(album, moving ? `Moved to ${albums[album].label}` : saved ? 'Photo saved' : `${albums[album].label} updated`);
     } catch (reason) {
-      const code = (reason as { code?: string }).code;
+      const { code, status } = reason as { code?: string; status?: number };
       if (upload.current?.signal.aborted) setError('Upload canceled.');
-      else if (code?.startsWith('storage/')) setError('Upload failed. Check your connection and Firebase Storage permissions, or use an image link.');
+      else if (code === 'storage/bucket-not-found' || code === 'storage/no-default-bucket'
+        || (code === 'storage/unknown' && status === 404)) {
+        setError('The photo storage bucket was not found. Check Firebase Storage setup or use Image link.');
+      } else if (code === 'storage/unauthenticated') {
+        setError('Sign in again before uploading a photo.');
+      } else if (code === 'storage/unauthorized') {
+        setError('Firebase Storage denied this upload. Check your operator access and the Storage rules.');
+      } else if (code === 'storage/retry-limit-exceeded') {
+        setError('The upload timed out. Check your connection and try again, or use Image link.');
+      } else if (code?.startsWith('storage/')) setError(`Upload failed (${code}). Try again or use Image link.`);
+      else if (moving) setError('Couldn’t move this photo. Reopen it and try again.');
       else setError('Couldn’t save this change. Check your connection and try again.');
     } finally {
       upload.current = null;
@@ -160,13 +171,17 @@ export default function PhotoEditor({ current, photos, available, initialAlbum, 
         ) : (
           <fieldset disabled={busy || preparing}>
             <label>Where should it go?
-              <select value={album} disabled={!!current} required onChange={event => setAlbum(event.target.value as Album)}>
+              <select value={album} required onChange={event => {
+                setAlbum(event.target.value as Album);
+                setError('');
+              }}>
                 <option value="" disabled>Choose a location</option>
                 {available.map(key => <option key={key} value={key}>{albums[key].label}</option>)}
               </select>
             </label>
             {album && <p className="photo-hint">
-              {saved ? 'Saved for later. Existing posts and slideshows won’t change.'
+              {moving ? `Saving moves this photo from ${albums[current.album].label} to ${albums[album].label}.${replacing ? ' This replaces the current portrait.' : ''}`
+                : saved ? 'Saved for later. Existing posts and slideshows won’t change.'
                 : portrait ? 'This replaces the portrait on the About page.'
                 : current ? 'Changes go live immediately. The slide stays in the same position.'
                 : album === 'homeSlideshowImages' ? 'Custom slides follow the Home cover photo and replace the other default slides.'
@@ -244,7 +259,7 @@ export default function PhotoEditor({ current, photos, available, initialAlbum, 
         {error && <p className="photo-error" role="alert">{error}</p>}
         {progress !== undefined && <progress aria-label="Upload progress" value={progress} max="100" />}
         <div className="photo-dialog-actions">
-          {current && !removing && <button type="button" className="photo-remove" disabled={busy || preparing}
+          {current && !moving && !removing && <button type="button" className="photo-remove" disabled={busy || preparing}
             onClick={() => { setError(''); setRemoving(true); }}><LuTrash2 /> Remove</button>}
           <button type="button" className="photo-link" disabled={busy && progress === undefined}
             onClick={() => {
@@ -255,7 +270,7 @@ export default function PhotoEditor({ current, photos, available, initialAlbum, 
           <button className={removing ? 'photo-danger' : 'photo-primary'} type="submit"
             disabled={busy || (!removing && !ready)}>
             {busy ? (progress !== undefined ? `${progress}% uploaded` : 'Saving…')
-              : removing ? 'Remove photo' : current ? 'Save changes' : saved ? 'Save photo'
+              : removing ? 'Remove photo' : moving && replacing ? 'Move and replace' : current ? 'Save changes' : saved ? 'Save photo'
               : replacing ? 'Replace portrait' : 'Publish photo'}
           </button>
         </div>
