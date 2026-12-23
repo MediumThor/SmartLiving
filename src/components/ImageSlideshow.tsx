@@ -3,21 +3,22 @@ import { collection, getDocs, orderBy, query } from 'firebase/firestore';
 import { LuChevronLeft, LuChevronRight, LuPause, LuPlay } from 'react-icons/lu';
 import { db } from '../config/firebase';
 import { readCrop, type PhotoCrop } from '../photoCrop';
+import { defaultCoverUrl, defaultSlides, homeCoverId } from '../slideshow';
 import PhotoImage from './PhotoImage';
 import './ImageSlideshow.css';
 
-const defaults = ['/sailboat.jpg', '/sailing.jpg', '/welcome.avif'];
-
 function ImageSlideshow({ home = false }: { home?: boolean }) {
   const [photos, setPhotos] = useState(new Map<string, PhotoCrop | undefined>());
+  const [cover, setCover] = useState<{ url: string; crop?: PhotoCrop }>();
   const [failed, setFailed] = useState<string[]>([]);
   const [selected, setSelected] = useState(0);
   const swipeStart = useRef<{ x: number; y: number } | null>(null);
   const [playing, setPlaying] = useState(() => !home && !matchMedia('(prefers-reduced-motion: reduce)').matches);
   const available = [...photos.keys()].filter(url => !failed.includes(url));
-  const images = available.length
-    ? [...new Set(home ? [defaults[0], ...available] : available)]
-    : defaults;
+  const first = cover && !failed.includes(cover.url) ? cover : { url: defaultCoverUrl };
+  const images = home
+    ? [...new Set([first.url, ...(available.length ? available : defaultSlides.slice(1))])]
+    : available.length ? available : defaultSlides;
   const count = images.length;
   const index = selected % count;
 
@@ -25,13 +26,18 @@ function ImageSlideshow({ home = false }: { home?: boolean }) {
     let active = true;
     const ref = collection(db, home ? 'homeSlideshowImages' : 'slideshowImages');
     getDocs(query(ref, orderBy('createdAt', 'desc'))).then(snapshot => {
+      if (!active) return;
       const slides = new Map<string, PhotoCrop | undefined>();
       for (const doc of snapshot.docs) {
         const { url, crop } = doc.data();
-        if (typeof url !== 'string' || !url.trim() || slides.has(url.trim())) continue;
-        slides.set(url.trim(), readCrop(crop));
+        if (typeof url !== 'string' || !url.trim()) continue;
+        if (home && doc.id === homeCoverId) {
+          setCover({ url: url.trim(), crop: readCrop(crop) });
+        } else if (!slides.has(url.trim())) {
+          slides.set(url.trim(), readCrop(crop));
+        }
       }
-      if (active) setPhotos(slides);
+      setPhotos(slides);
     }).catch(error => console.error('Gallery unavailable; using local photos.', error));
     return () => { active = false; };
   }, [home]);
@@ -67,7 +73,8 @@ function ImageSlideshow({ home = false }: { home?: boolean }) {
         }
       }}
       role="group" aria-roledescription="carousel" aria-label={home ? 'Life on and off the water' : 'Sailing adventures'}>
-      <PhotoImage key={images[index]} className="gallery-photo" src={images[index]} crop={photos.get(images[index])}
+      <PhotoImage key={images[index]} className="gallery-photo" src={images[index]}
+        crop={home && index === 0 ? first.crop : photos.get(images[index])}
         alt="" fetchPriority={home ? 'high' : 'auto'} loading={home ? 'eager' : 'lazy'}
         onError={() => setFailed(prev => [...prev, images[index]])} />
       {count > 1 && (

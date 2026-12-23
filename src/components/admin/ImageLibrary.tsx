@@ -3,7 +3,7 @@ import {
   LuArrowUpRight, LuCheck, LuCopy, LuFolder, LuHouse, LuImageOff, LuImages,
   LuPencil, LuPlus, LuSailboat, LuSearch, LuUserRound, LuX,
 } from 'react-icons/lu';
-import { albumKeys, albums, watchPhotos, type Album, type Photo } from './photos';
+import { albumKeys, albums, isHomeCover, watchPhotos, type Album, type Photo } from './photos';
 import PhotoImage from '../PhotoImage';
 import PhotoEditor from './PhotoEditor';
 import './ImageLibrary.css';
@@ -54,7 +54,8 @@ export default function ImageLibrary() {
     return Array.isArray(items) ? items : [];
   }).sort((a, b) => b.date - a.date);
   const available = albumKeys.filter(key => Array.isArray(results[key]));
-  const selected = filter === 'all' ? photos : photos.filter(photo => photo.album === filter);
+  const albumPhotos = filter === 'all' ? photos : results[filter];
+  const selected = Array.isArray(albumPhotos) ? albumPhotos : [];
   const visible = selected.filter(photo => photo.name.toLowerCase().includes(search.trim().toLowerCase()));
   const unavailable = filter === 'all' ? !available.length : !available.includes(filter);
   const portrait = photos.find(photo => photo.album === 'headshots');
@@ -74,7 +75,7 @@ export default function ImageLibrary() {
 
   async function copy(photo: Photo) {
     try {
-      await navigator.clipboard.writeText(photo.url);
+      await navigator.clipboard.writeText(new URL(photo.url, window.location.origin).href);
       setCopyError(false);
       setNotice(photo.crop ? 'Original photo link copied' : 'Photo link copied');
     } catch {
@@ -149,7 +150,7 @@ export default function ImageLibrary() {
               </button>
               <div className="photo-details">
                 <h2 title={photo.name}>{photo.name}</h2>
-                <span><Icon /> {albums[photo.album].label}</span>
+                <span><Icon /> {isHomeCover(photo) ? 'Home cover · First slide' : albums[photo.album].label}</span>
               </div>
               <div className="photo-actions">
                 <button onClick={() => setEditor({ photo })} aria-label={`Edit ${photo.name}`}><LuPencil /> Edit</button>

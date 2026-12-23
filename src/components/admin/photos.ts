@@ -5,6 +5,7 @@ import {
 import { deleteObject, getDownloadURL, getStorage, ref, uploadBytesResumable } from 'firebase/storage';
 import { db } from '../../config/firebase';
 import { readCrop, type PhotoCrop } from '../../photoCrop';
+import { defaultCoverUrl, homeCoverId } from '../../slideshow';
 
 export const albums = {
   homeSlideshowImages: { label: 'Home slideshow', page: '/' },
@@ -15,6 +16,14 @@ export const albums = {
 export type Album = keyof typeof albums;
 export const albumKeys = Object.keys(albums) as Album[];
 export type Photo = { id: string; album: Album; name: string; url: string; date: number; crop?: PhotoCrop };
+
+export const defaultHomeCover: Photo = {
+  id: homeCoverId, album: 'homeSlideshowImages', name: 'Sailboat', url: defaultCoverUrl, date: 0,
+};
+
+export function isHomeCover(photo?: Photo) {
+  return photo?.album === 'homeSlideshowImages' && photo.id === homeCoverId;
+}
 
 export function watchPhotos(album: Album, receive: (photos: Photo[]) => void, fail: () => void) {
   function photo(snapshot: DocumentSnapshot): Photo {
@@ -32,7 +41,12 @@ export function watchPhotos(album: Album, receive: (photos: Photo[]) => void, fa
   }
   const source = collection(db, album);
   const photos = album === 'images' ? source : query(source, orderBy('createdAt', 'desc'));
-  return onSnapshot(photos, snapshot => receive(snapshot.docs.map(photo)), fail);
+  return onSnapshot(photos, snapshot => {
+    const items = snapshot.docs.map(photo);
+    if (album !== 'homeSlideshowImages') return receive(items);
+    const cover = items.find(isHomeCover) ?? defaultHomeCover;
+    receive([cover, ...items.filter(item => !isHomeCover(item))]);
+  }, fail);
 }
 
 export function removePhoto(photo: Photo) {
@@ -41,6 +55,11 @@ export function removePhoto(photo: Photo) {
 }
 
 export function savePhoto(album: Album, name: string, url: string, current?: Photo, crop?: PhotoCrop) {
+  if (current && isHomeCover(current)) {
+    return setDoc(doc(db, current.album, homeCoverId), {
+      name, url, createdAt: serverTimestamp(), ...(crop && { crop }),
+    });
+  }
   if (current?.album === album && album !== 'headshots') {
     // Editing in place preserves the original slide order.
     return updateDoc(doc(db, album, current.id), { name, url, crop: crop ?? deleteField() });
